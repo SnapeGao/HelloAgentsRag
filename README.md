@@ -11,13 +11,15 @@
 | Embedding | 阿里云百炼 DashScope（OpenAI 兼容接口） |
 | 向量库 | FAISS（本地索引） |
 | 检索 | 向量召回 + BM25（rank_bm25 + jieba）→ RRF 融合 → qwen3-rerank 精排 |
-| 记忆 | SqliteSaver + thread_id 持久化多轮对话 |
-| 评估 | 自建 50 题集 + Hit Rate + LLM-as-Judge faithfulness |
+| 查询增强 | 固定 RAG 图查询路由（rag/chat）+ MQE 多查询扩展（`USE_MQE=1` 开关） |
+| 记忆 | SqliteSaver + thread_id 多轮持久化；另有工作/情景/语义三层记忆系统 |
+| 工程封装 | `HelloAgentsRAG` 门面统一三种模式（rag / react / supervisor） |
+| 评估 | 自建 55 题集（50 有答案 + 5 无答案）+ 多 gold Hit@k / Recall@k + 拒答率 + LLM-as-Judge 忠实度 |
 
 ## 环境准备
 
 1. Python 3.12（项目用 `/Library/miniconda3/envs/langgraph` 这个 conda 环境）。
-2. 安装依赖：`pip install -r requirements.txt`（依赖清单见文末，需要主人自己补齐该文件）。
+2. 安装依赖：`pip install -r requirements.txt`（清单已固定 LangGraph v1 / LangChain v1 版本）。
 3. 项目根目录建 `.env`，填入：
 
 ```dotenv
@@ -38,21 +40,38 @@ RERANK_MODEL_ID=qwen3-rerank
 ```
 HelloAgentsRag/
 ├── src/
-│   ├── cli.py           # 终端入口：ReAct 流式对话（默认）/ 非流式 / Supervisor
-│   ├── graph.py         # 图编排：固定 RAG 图 + ReAct 图 + Supervisor 图
-│   ├── retriever.py     # 检索层：向量 + BM25 召回 → RRF → rerank（对外 .invoke）
-│   ├── ingest.py        # 建库层：解析 md/epub → 切块 → 向量化 → FAISS
-│   ├── state.py         # 状态定义：RagState / ReActState
-│   └── step3.py         # 第3步学习对照（最小检索链，非主线）
+│   ├── cli.py              # 终端入口：当前调 main()（ReAct + 人工审批）
+│   ├── agent.py            # HelloAgentsRAG 门面：ask() 统一三种模式
+│   ├── state.py            # 状态定义：RagState / ReActState
+│   ├── core/
+│   │   └── llm.py          # 模型工厂：build_chat_model / build_embeddings
+│   ├── graphs/
+│   │   ├── rag.py          # 固定 RAG 图：route → rewrite → retrieve → generate
+│   │   ├── react.py        # ReAct 图：agent ⇄ tools + interrupt 审批
+│   │   └── supervisor.py   # Supervisor 图：多 Agent 派活
+│   ├── rag/
+│   │   ├── ingest.py       # 建库：md/epub → 切块 → 向量化 → FAISS
+│   │   └── retriever.py    # 检索：向量+BM25 → RRF → rerank；含 MQE 开关
+│   ├── tools/
+│   │   └── knowledge.py    # search_knowledge 工具（ReAct 调用）
+│   ├── memory/             # 三层记忆系统：working / episodic / semantic
+│   └── examples/
+│       └── step3.py        # 第3步学习对照（最小检索链，非主线）
 ├── test/
-│   ├── t01.py           # 评估脚本：Hit Rate / faithfulness / --find 定位
-│   └── eval_set.json    # 50 题评估集（gold 全库独立标注）
-├── resource/
-│   ├── hello-agents-main/   # 教程源文件（176 个 md/py）
-│   └── CNbook_data/         # 7 本中文 epub（325 章）
-├── faiss_index/         # 向量库产物（index.faiss + index.pkl）
-├── checkpoints*.db      # SqliteSaver 对话检查点
-├── TEST-RESULTS.md      # 验证结果记录
+│   ├── t01.py              # 评估：Hit@k / Recall@k / 拒答率 / 忠实度 / --find
+│   ├── t02.py              # ReAct 路由观察（updates 模式）
+│   ├── inspect_chunks.py   # 零成本抽查切块原文
+│   └── eval_set.json       # 55 题评估集（50 有答案 + 5 无答案）
+├── resource/               # 教程 md + 7 本中文 epub（git 忽略）
+├── faiss_index/            # 向量库产物（git 忽略）
+├── checkpoints/            # 三张图的 SqliteSaver 数据库（git 忽略）
+├── memory_data*/           # 记忆系统落盘数据（git 忽略）
+├── TEST-RESULTS.md         # 评估结果与踩坑记录
+├── RAG-FLOW.md             # RAG 全链路函数、输入输出、LLM 调用点
+├── ARCHITECTURE-COMPARISON.md  # 教学框架 vs 工程框架对照
+├── PROMPT-ENGINEERING.md   # 提示词工程规划
+├── MEMORY-DESIGN.md        # 记忆系统设计
+├── RESUME.md               # 简历要点
 └── README.md
 ```
 
@@ -63,43 +82,80 @@ HelloAgentsRag/
 ### 1. 建库（数据变化时才跑，会计费）
 
 ```bash
-python -m src.ingest           # 只重建教程库
-python -m src.ingest --books   # 增量加中文书到现有库（省钱，重复跑会重复追加）
-python -m src.ingest --all     # 全量重建：教程 + 中文书合并（剔除空壳块、清洗拆字空格）
+python -m src.rag.ingest           # 只重建教程库
+python -m src.rag.ingest --books   # 增量加中文书到现有库（省钱，重复跑会重复追加）
+python -m src.rag.ingest --all     # 全量重建：教程 + 中文书合并（剔除空壳块、清洗拆字空格）
 ```
 
 ### 2. 终端对话
 
 ```bash
-python -m src.cli              # 默认：ReAct 流式 + 人工审批
+python -m src.cli              # 当前入口 main()：ReAct + 人工审批
 ```
 
-入口在 `src/cli.py` 末尾：当前调用 `main_stream()`；`main()`（非流式）与 `main_supervisor()`（多 Agent）保留作对照，切换只需改入口那一行。
+入口在 `src/cli.py` 末尾：当前调用 `main()`；`main_stream()`（流式）与 `main_supervisor()`（多 Agent）保留作对照，切换只需改入口那一行。
 
 对话中模型要检索时会暂停等人工审批，输入 `y` 批准 / `n` 拒绝；输入 `q` 退出。
+
+也可通过门面在代码里调用，一行切换三种模式：
+
+```python
+from src.agent import HelloAgentsRAG
+
+agent = HelloAgentsRAG(mode="rag")       # 亦可 "react" / "supervisor"
+agent.ask("ReAct 的核心循环是什么？")
+agent.new_session("user-002")            # 换 thread_id，历史隔离
+```
+
+门面遇人工审批会抛 `RuntimeError`（它不替你批准）；需要 HITL 时用 `src.cli` 入口。
 
 ### 3. 评估
 
 ```bash
-python -m test.t01                       # Hit Rate（只调 embedding + rerank）
+python -m test.t01                       # 多 gold Hit@4 + 拒答率（约 50 次 rerank）
+python -m test.t01 --multi-k             # k=1/3/5/10 曲线；主口径 Hit@3 看这里
 python -m test.t01 --faithfulness        # 追加忠实度（约 150 次 LLM 调用，最烧余额）
-python -m test.t01 --find "关键词"        # 全库检索定位，查某题的答案块 id
+python -m test.t01 --find "关键词"        # 全库扫描定位答案块 id（零成本）
+python -m test.t01 --bootstrap           # 换题后才跑：重建候选集供人工标 gold
 ```
 
-**成本提示**：拆分检索层后，每次 `retriever.invoke()` 会额外调一次百炼 rerank，评估 50 题约 50 次；`--faithfulness` 再加约 150 次 ModelScope LLM 调用。跑之前确认两个平台余额。
+**可选开关**：`USE_MQE=1 python -m test.t01 --multi-k` 打开 MQE 多查询扩展，与默认跑法 A/B（判据：Hit@3 不降、Recall@10 升才留）。
+
+**成本提示**：每次 `retriever.invoke()` 会额外调一次百炼 rerank，评估 50 题约 50 次；`--faithfulness` 再加约 150 次 ModelScope LLM 调用。跑之前确认两个平台余额。
+
+### 4. 诊断脚本
+
+```bash
+python -m test.inspect_chunks --stats    # 切块字数分布（零成本）
+python -m test.inspect_chunks -n 5       # 随机抽查切块原文（零成本）
+python -m test.t02                       # 看 ReAct 每步节点更新，验证路由
+```
 
 ## 当前结果
 
+主口径采用多 gold **Hit Rate@3**（k=1/3/5/10 是 IR 标准档位）：
+
 | 指标 | 达标线 | 结果 |
 |---|---|---|
-| Hit Rate | ≥ 0.9 | 0.94（47/50） |
-| faithfulness | ≥ 0.8 | 0.92 |
+| Hit Rate@3 | ≥ 0.9 | **0.94（47/50）** |
+| faithfulness | ≥ 0.8 | **0.92** |
+| 拒答率（5 道无答案题） | — | 5/5（关键词启发式，待换 judge LLM） |
 
-详见 `TEST-RESULTS.md`。
+| k | Hit@k | Recall@k |
+|---|---|---|
+| 1 | 0.58 | 0.20 |
+| 3 | **0.94** | 0.41 |
+| 5 | 0.96 | 0.45 |
+| 10 | 0.98 | 0.54 |
+
+**Recall 低不是检索差**：每题平均 3.14 个 gold、48/50 题的 gold 是连续切块，候选池上限 10 装不下整组 gold；它反映的是评估口径（覆盖完整度），不宜单独写进简历。详见 `TEST-RESULTS.md`。
 
 ## 关键设计
 
-- **先编号再过滤**：切块时先编 `id`，再剔除空壳标题块、清洗 epub 拆字空格——只改 `page_content` 不改 id，50 个标注 gold 全程有效、无需重标。
+- **先编号再过滤**：切块时先编 `id`，再剔除空壳标题块、清洗 epub 拆字空格——只改 `page_content` 不改 id，gold 全程有效、无需重标。
 - **gold 全库独立标注**：标准答案从全库定位真正回答问题的正文块，不从检索结果里挑，避免「自己检索自己判断」的虚高。
 - **检索分层**：向量 + BM25 双路召回保证别漏，RRF 按排名融合（量纲无关），rerank 精排保证准；rerank 挂了自动降级回 RRF top-4。
+- **查询路由**：固定 RAG 图先判 rag/chat，闲聊跳过检索直答；ReAct 图天然自带路由（模型自己决定调不调工具）。
+- **MQE 开关**：`USE_MQE=1` 打开多查询扩展，收口在 retriever 内部，评估脚本无需改动，便于单变量 A/B。
 - **人机回路**：工具执行前 `interrupt()` 暂停，用户批准才真正检索，拒绝则回一条拒绝消息给模型。
+- **门面封装**：`HelloAgentsRAG.ask()` 统一三种图的调用与 config；遇审批抛错，不替用户擅自批准。
