@@ -1,0 +1,21 @@
+# 核心框架：LangGraph v1 系列（教程里的 create_react_agent 旧写法已弃用）
+langgraph==1.3.0
+langgraph-supervisor==0.0.31
+langchain-core==1.9.2
+langchain-openai==1.8.8
+langchain-community==0.4.2
+langchain-text-splitters==1.2.0
+
+# 向量检索与 RAG
+faiss-cpu==1.16.1
+rank-bm25==0.2.2
+jieba==0.42.1
+
+# 记忆系统三层：cachetools=工作记忆TTLCache，chromadb=情景/语义向量库，networkx=关系图
+cachetools==8.0.5
+chromadb==1.5.9
+networkx==3.7
+
+# 配置与数据结构
+pydantic==2.14.4
+python-dotenv==1.2.4
