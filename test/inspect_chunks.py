@@ -1,19 +1,14 @@
-"""随机抽查 FAISS 向量库里的切块原文，检查切分效果。
+"""我随机抽查 FAISS 里的切块原文，看 chunk_size=500 / overlap=50 切得怎么样。
 
-用途：看 chunk_size=500 / overlap=50 切出来的块长什么样，
-     有没有半句话、标题空壳、拆字空格等问题。
+我直接读 docstore 的文本，不碰向量、不调 embedding，所以零成本。
 
-零成本原理：FAISS 的 docstore 里直接存着原始 Document 文本，
-     只读 index.pkl 不碰向量、不调 embedding。加载时 embedding 传 None
-     （我们不检索，只读文本）。
-
-跑法（项目根目录执行）：
-    python -m test.inspect_chunks                       # 随机抽 5 块
-    python -m test.inspect_chunks -n 10 --seed 42       # 抽 10 块，固定种子可复现
-    python -m test.inspect_chunks --source CNbook_data  # 只看电子书块
-    python -m test.inspect_chunks --source docs         # 只看教程 md 块
-    python -m test.inspect_chunks --id "第十章#61"       # 按 id 片段精确查某块
-    python -m test.inspect_chunks --stats               # 只看字数分布统计
+用法（项目根目录执行）：
+    python -m test.inspect_chunks                       # 我随机抽 5 块
+    python -m test.inspect_chunks -n 10 --seed 42       # 我抽 10 块，固定种子可复现
+    python -m test.inspect_chunks --source CNbook_data  # 我只看电子书块
+    python -m test.inspect_chunks --source docs         # 我只看教程 md 块
+    python -m test.inspect_chunks --id "第十章#61"       # 我按 id 片段查某块
+    python -m test.inspect_chunks --stats               # 我只看字数分布
 """
 
 import argparse
@@ -22,19 +17,18 @@ import statistics
 
 from langchain_community.vectorstores import FAISS
 
-DB_PATH = "faiss_index"  # 与 retriever.py:18 一致
+DB_PATH = "faiss_index"  # 我跟 retriever.py 用同一个库
 
 
 def load_chunks():
-    """加载全部切块。传 None 作 embedding——只读 docstore，不做检索。"""
+    """我加载全部切块；embedding 传 None，只读 docstore，不检索。"""
     db = FAISS.load_local(DB_PATH, None, allow_dangerous_deserialization=True)
-    # docstore 的 key 是 UUID，业务 id 在 metadata['id']。
-    # 这行取法和 retriever.py:44 完全一致，换这里等于看检索时同一批块。
+    # key 是 UUID，业务 id 在 metadata['id']；取法和 retriever.py 一致，看到的是同一批块。
     return list(db.docstore._dict.values())
 
 
 def show(chunk, idx: int) -> None:
-    """打印一块：抬头显示 id / source / 字数，正文原样输出。"""
+    """我打印一块：抬头给 id / source / 字数，正文原样输出。"""
     meta = chunk.metadata
     text = chunk.page_content
     print(f"\n{'=' * 70}")
@@ -54,7 +48,7 @@ def main():
 
     docs = load_chunks()
 
-    # 模式 1：字数分布——判断 chunk_size 设置是否合理
+    # 模式 1：我看字数分布，判断 chunk_size 合不合理
     if args.stats:
         lens = sorted(len(d.page_content) for d in docs)
         print(f"总块数: {len(lens)}")
@@ -63,15 +57,15 @@ def main():
             print(f"  P{p}: {lens[int(len(lens) * p / 100)]}")
         return
 
-    # 模式 2：按 id 精确查——评估时想看某条 gold answer 来自哪块，用这个
+    # 模式 2：我按 id 查，评估时用来定位 gold 来自哪块
     if args.id:
         hit = [d for d in docs if args.id in d.metadata.get("id", "")]
         print(f"命中 {len(hit)} 块")
-        for i, d in enumerate(hit[:20]):  # 最多 20 块，防刷屏
+        for i, d in enumerate(hit[:20]):  # 我最多打 20 块，防刷屏
             show(d, i)
         return
 
-    # 模式 3：随机抽样（默认）——source 过滤后可只看书块或教程块
+    # 模式 3：我随机抽样（默认），可用 source 只看书块或教程块
     pool = docs
     if args.source:
         pool = [d for d in docs if args.source in d.metadata.get("source", "")]
