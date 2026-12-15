@@ -37,43 +37,85 @@ RERANK_MODEL_ID=qwen3-rerank
 
 ## 目录结构
 
-```
+完整目录树（运行时数据 / 依赖 / 缓存已标注；标注「忽略」的不会进 git）：
+
+```text
 HelloAgentsRag/
-├── src/
-│   ├── cli.py              # 终端入口：当前调 main()（ReAct + 人工审批）
-│   ├── agent.py            # HelloAgentsRAG 门面：ask() 统一三种模式
-│   ├── state.py            # 状态定义：RagState / ReActState
+├── src/                              # 应用代码
+│   ├── __init__.py
+│   ├── cli.py                        # 终端入口：main() / main_stream() / main_supervisor()
+│   ├── agent.py                      # HelloAgentsRAG 门面，ask() 统一三种模式
+│   ├── state.py                      # 状态定义：RagState / ReActState
 │   ├── core/
-│   │   └── llm.py          # 模型工厂：build_chat_model / build_embeddings
+│   │   └── llm.py                    # 模型工厂：build_chat_model / build_embeddings
 │   ├── graphs/
-│   │   ├── rag.py          # 固定 RAG 图：route → rewrite → retrieve → generate
-│   │   ├── react.py        # ReAct 图：agent ⇄ tools + interrupt 审批
-│   │   └── supervisor.py   # Supervisor 图：多 Agent 派活
+│   │   ├── __init__.py
+│   │   ├── rag.py                    # 固定 RAG 图：route → rewrite → retrieve → generate
+│   │   ├── react.py                  # ReAct 图：agent ⇄ tools + interrupt 审批
+│   │   └── supervisor.py             # Supervisor 图：多 Agent 派活
 │   ├── rag/
-│   │   ├── ingest.py       # 建库：md/epub → 切块 → 向量化 → FAISS
-│   │   └── retriever.py    # 检索：向量+BM25 → RRF → rerank；含 MQE 开关
+│   │   ├── ingest.py                 # 建库：md/epub → 切块 → 清洗 → 向量化 → FAISS
+│   │   └── retriever.py              # 检索：向量+BM25 → RRF → rerank；含 MQE / 查询改写
 │   ├── tools/
-│   │   └── knowledge.py    # search_knowledge 工具（ReAct 调用）
-│   ├── memory/             # 三层记忆系统：working / episodic / semantic
+│   │   └── knowledge.py              # search_knowledge 工具，ReAct 与 Supervisor 共用
+│   ├── memory/                       # 三层记忆系统（下方单列）
+│   │   ├── __init__.py               # 统一导出：MemoryManager / get_manager / memory_tool 等
+│   │   ├── base.py                   # BaseMemory 抽象基类：add / retrieve / forget
+│   │   ├── item.py                   # MemoryItem 统一数据结构（Pydantic）
+│   │   ├── manager.py                # MemoryManager 调度三层 + consolidate / forget；get_manager 单例
+│   │   ├── working.py                # 工作记忆：TTLCache 纯内存、会话级、不落盘
+│   │   ├── episodic.py               # 情景记忆：发生过什么；chromadb 向量 + SQLite 事件表
+│   │   ├── semantic.py               # 语义记忆：事实与偏好；chromadb + networkx 关系图
+│   │   └── tool.py                   # memory_tool：@tool 注册给 LangGraph agent
 │   └── examples/
-│       └── step3.py        # 第3步学习对照（最小检索链，非主线）
+│       └── step3.py                  # 第3步学习对照（最小检索链，非主线）
 ├── test/
-│   ├── t01.py              # 评估：Hit@k / Recall@k / 拒答率 / 忠实度 / --find
-│   ├── t02.py              # ReAct 路由观察（updates 模式）
-│   ├── inspect_chunks.py   # 零成本抽查切块原文
-│   └── eval_set.json       # 55 题评估集（50 有答案 + 5 无答案）
-├── resource/               # 教程 md + 7 本中文 epub（git 忽略）
-├── faiss_index/            # 向量库产物（git 忽略）
-├── checkpoints/            # 三张图的 SqliteSaver 数据库（git 忽略）
-├── memory_data*/           # 记忆系统落盘数据（git 忽略）
-├── TEST-RESULTS.md         # 评估结果与踩坑记录
-├── RAG-FLOW.md             # RAG 全链路函数、输入输出、LLM 调用点
-├── ARCHITECTURE-COMPARISON.md  # 教学框架 vs 工程框架对照
-├── PROMPT-ENGINEERING.md   # 提示词工程规划
-├── MEMORY-DESIGN.md        # 记忆系统设计
-├── RESUME.md               # 简历要点
+│   ├── __init__.py
+│   ├── t01.py                        # 评估：Hit@k / Recall@k / 拒答率 / 忠实度 / --find
+│   ├── t02.py                        # ReAct 路由观察（updates 模式）
+│   ├── inspect_chunks.py             # 零成本抽查切块原文
+│   ├── eval_set.json                 # 55 题评估集（50 有答案 + 5 无答案）
+│   ├── eval_set.json.bak             # 评估集备份（迁移前）
+│   └── eval_set.json.bak2            # 评估集备份（gold 修正前）
+├── resource/                         # 语料源（忽略）
+│   ├── hello-agents-main/            # 教程 md / py
+│   └── CNbook_data/                  # 7 本中文 epub
+├── faiss_index/                      # 向量库产物 index.faiss + index.pkl（忽略）
+├── checkpoints/                      # SqliteSaver 对话检查点（忽略）
+│   ├── checkpoints.db                # 固定 RAG 图
+│   ├── checkpoints_react.db          # ReAct 图（配套 -wal / -shm）
+│   └── checkpoints_supervisor.db     # Supervisor 图
+├── memory_data/                      # 记忆系统 chromadb 默认落盘（忽略）
+│   └── chroma/chroma.sqlite3
+├── memory_data.chroma/               # 早期 chromadb 落盘目录（忽略）
+├── .memory_data/                     # 记忆系统 SQLite：事件表 + 关系图（*.db 规则忽略）
+│   ├── memory.db                     # 情景记忆事件表
+│   └── graph.db                      # 语义记忆关系图
+├── .env                              # 真实密钥（忽略，不提交）
+├── .env.example                      # 环境变量模板（占位符，可提交）
+├── .gitignore
+├── .vscode/settings.json             # 编辑器配置（conda 环境 / 自动保存）
+├── requirements.txt                  # 固定版本依赖清单
+├── TEST-RESULTS.md                   # 评估结果与踩坑记录
+├── RAG-FLOW.md                       # RAG 全链路函数、输入输出、LLM 调用点
+├── ARCHITECTURE-COMPARISON.md        # 教学框架 vs 工程框架对照
+├── PROMPT-ENGINEERING.md             # 提示词工程规划
+├── MEMORY-DESIGN.md                  # 记忆系统设计
+├── RESUME.md                         # 简历要点
 └── README.md
 ```
+
+### memory 三层记忆速查
+
+| 层 | 文件 | 存什么 / 存哪里 | 关键能力 |
+|---|---|---|---|
+| 工作记忆 | `working.py` | 会话内临时事实；`TTLCache` 纯内存、不落盘 | 按重要度淘汰；`drain()` 把高价值项转入长期 |
+| 情景记忆 | `episodic.py` | 「发生过什么」；`memory_data/chroma` 向量 + `.memory_data/memory.db` 事件表 | 向量检索 + 时间/重要度过滤；`list_events()` |
+| 语义记忆 | `semantic.py` | 「事实与偏好」；同一 chroma 库 + `.memory_data/graph.db` 关系图 | `add_relation()` 建实体关系；`find_path()` 查路径 |
+| 统一入口 | `manager.py` | 上层只认 `MemoryManager` / `get_manager()` | `add` / `retrieve` / `consolidate` / `forget` |
+| 工具化 | `tool.py` | `@tool` 包成 `memory_tool`，注册给 agent | ReAct / Supervisor 图直接调用（`graphs/react.py`、`graphs/supervisor.py`） |
+
+接口契约在 `base.py`（`BaseMemory` 的 `add` / `retrieve` / `forget`），数据结构在 `item.py`（`MemoryItem`）。三层共用一份 chroma 落盘目录，靠 metadata 区分来源。
 
 ## 运行
 
