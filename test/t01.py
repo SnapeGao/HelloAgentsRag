@@ -1,14 +1,14 @@
-"""我用这个脚本给 RAG 打分：检索层看 Hit Rate，生成层看 faithfulness。
+"""评估 RAG：检索层看 Hit Rate，生成层看 faithfulness。
 
-用法（都要联网）：
-    python -m test.t01 --bootstrap     我逐题检索，导出候选供人工标 gold
-    python -m test.t01                 我读标注算多 gold Hit@4 + 拒答率
-    python -m test.t01 --multi-k       我打印 k=1/3/5/10 的 Hit/Recall 曲线
-    python -m test.t01 --faithfulness  我生成回答再让 judge 打分（最贵，最后跑）
-    python -m test.t01 --find 关键词   我在全库扫关键词，独立定 gold id
+用法（均需联网）：
+    python -m test.t01 --bootstrap     逐题检索，导出候选供人工标 gold
+    python -m test.t01                 读取标注，计算多 gold Hit@4 与拒答率
+    python -m test.t01 --multi-k       打印 k=1/3/5/10 的 Hit/Recall 曲线
+    python -m test.t01 --faithfulness  生成回答后让 judge 打分（最贵，最后运行）
+    python -m test.t01 --find 关键词   全库扫描关键词，独立定位 gold id
 
-我不拿 top-4 候选自己判自己——那会让 Hit Rate 恒为 100%。
-块 id 的 # 序号是 ingest.py 按切块顺序编的，得检索过才知道确切值。
+禁止拿 top-4 候选自评，否则 Hit Rate 恒为 100%。
+块 id 的 # 序号由 ingest.py 按切块顺序编排，须检索后确认。
 """
 
 import os
@@ -17,14 +17,14 @@ import json
 import argparse
 from pathlib import Path
 
-# 我把项目根塞进 sys.path 再 chdir：前者让 import src 找得到，后者让 .env 和向量库找得到。
-# 这是两套机制，缺一不可。
+# 将项目根加入 sys.path 以解析 import src；切换到项目根以定位 .env 与向量库。
+# 两套机制相互独立，缺一不可。
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 os.chdir(PROJECT_ROOT)
 
-# 我复用主图建好的组件，不重复建库、不重复加载模型：
-# retriever 查检索层（top-4），graph 出回答，llm 当 judge。
+# 复用主图现有组件，避免重复建库与加载模型：
+# retriever 检索 top-4；graph 生成回答；llm 充当 judge。
 from langchain_core.runnables import RunnableConfig
 from src.rag.retriever import retriever
 from src.graphs import graph
@@ -32,8 +32,8 @@ from src.core.llm import build_chat_model
 
 llm = build_chat_model()
 
-# 我出 50 题、8 个来源等权：教程 8 题，7 本书各 6 题（50 不能被 8 整除）。
-# 每题都对着真实章节，换题后我得重跑 --bootstrap 重标 gold。
+# 共 50 题、8 个来源等权：教程 8 题，7 本书各 6 题（50 不能被 8 整除）。
+# 每题对应真实章节；换题后须重跑 --bootstrap 重新标注 gold。
 EVAL_QUESTIONS = [
     # ===== 教程 hello-agents-main（8 题）=====
     "ReAct的核心循环是怎样的？",  # ch4 经典范式
@@ -96,41 +96,42 @@ EVAL_QUESTIONS = [
 ]
 
 
-# 我把评估集放 test/ 下（数据产物），路径基于 PROJECT_ROOT，不受 cwd 影响。
+# 评估集置于 test/（数据产物），路径基于 PROJECT_ROOT，不受 cwd 影响。
 EVAL_SET_PATH = PROJECT_ROOT / "test" / "eval_set.json"
 
 
 def find_gold(keyword: str, limit: int = 20):
-    """我在全库块里扫关键词，打印命中的块 id + 摘要，用来独立挑 gold。
-
-    keyword 传中文关键词，limit 控制打印条数；纯内存扫描，零 API 调用。
-    docstore._dict 是 LangChain 内部 API，升级可能变；key 是 UUID，
-    我只打 metadata['id'] 这个业务 id，否则没法填进 answer_id。
     """
-    # 我遍历全库 Document 做字符串匹配，不走向量检索。
+    全库扫描关键词，打印命中块 id 与摘要，供独立挑选 gold。
+    keyword 为中文关键词；limit 控制打印条数。纯内存扫描，零 API 调用。
+    docstore._dict 属 LangChain 内部 API，升级后可能变化；字典 key 为 UUID，
+    仅打印 metadata['id'] 业务 id，业务 id 方可填入 answer_id。
+    """
+    # 遍历全库 Document 做字符串匹配，不走向量检索。
     store = retriever.vectorstore.docstore._dict  # type: ignore[attr-defined]
     hits = [
         (doc.metadata["id"], doc.page_content)
         for doc in store.values()
         if keyword in doc.page_content
     ]
+    print("=" * 48)
     for doc_id, text in hits[:limit]:
-        # 我把换行换成空格，方便单行显示
-        print(f"[{doc_id}] {text[:120].replace(chr(10), ' ')}")
+        # 换行替换为空格，便于单行显示。
+        print("-" * 48)
+        # print(f"[{doc_id}]\n {text[:200].replace(chr(10), ' ')}")
+        print(f"[{doc_id}]\n {text[:500]}")
     print(f"关键词「{keyword}」命中 {len(hits)} 块，显示前 {min(limit, len(hits))} 块")
 
 
 def bootstrap():
-    """我逐题检索，把 top-k 候选写进 eval_set.json，供你人工标 gold。
+    """逐题检索，将 top-k 候选写入 eval_set.json，供人工标注 gold。
 
-    top-1 只是起点，我不拿它直接当答案——否则是自己命中自己。
+    top-1 仅作起点，禁止直接作为答案，否则等于以检索结果自证。
     """
     eval_set = []
     for q in EVAL_QUESTIONS:
-        docs = retriever.invoke(
-            q
-        )  # 我走混合检索拿 top-4，不调 LLM
-        # 我只留 id + 摘要，够你判断，也避免 json 太大。
+        docs = retriever.invoke(q)  # 混合检索取 top-4，不调 LLM
+        # 仅保留 id 与摘要，够人工判断且避免 json 过大。
         candidates = [
             {
                 "id": d.metadata["id"],
@@ -154,7 +155,7 @@ def bootstrap():
 
 
 def load_eval_set():
-    """我读评估集；找不到就提示你先 --bootstrap，并返回 None。"""
+    """读取评估集；文件缺失时提示运行 --bootstrap 并返回 None。"""
     if not EVAL_SET_PATH.exists():
         print("未找到 eval_set.json，请先运行：python -m test.t01 --bootstrap")
         return None
@@ -162,47 +163,47 @@ def load_eval_set():
 
 
 def hit_rate(eval_set):
-    """我用 Hit Rate 看检索有没有把标准答案块捞回 top-4（旧口径，主口径看 multi_gold_metrics）。
+    """用 Hit Rate 检查标准答案块是否进入 top-4（旧口径，主口径见 multi_gold_metrics）。
 
-    我只比 id 不比正文：正文改个标点、切块边界一变就会误判。
-    我不看排名位置（想要位置敏感用 MRR），每题只调一次 embedding，不调生成 LLM。
-    未命中我打印「标注 vs 实际 top-4」，方便你判断是标错了还是检索漏了。
+    只比 id 不比正文：正文标点或切块边界变化会导致误判。
+    不比排名位置（位置敏感指标用 MRR）；每题仅调一次 embedding，不调生成 LLM。
+    未命中时打印「标注 vs 实际 top-4」，便于区分标错与漏检。
     """
-    hits = 0  # 我累加命中的题数
+    hits = 0  # 命中题数累加器
     for item in eval_set:
-        # 我检索这道题，拿 top-4。
+        # 检索该题，取 top-4。
         docs = retriever.invoke(item["question"])
-        ids = [d.metadata["id"] for d in docs]  # 我只取业务 id
-        ok = item["answer_id"] in ids           # 我看标注答案在不在 top-4 里
-        hits += int(ok)                         # 命中记 1，未中记 0
+        ids = [d.metadata["id"] for d in docs]  # 仅取业务 id
+        ok = item["answer_id"] in ids  # 检查标注答案是否进入 top-4
+        hits += int(ok)  # 命中记 1，未中记 0
         print(f"  [{'命中' if ok else '未中'}] {item['question']}")
         if not ok:
-            # 我把两边 id 都打出来，方便你判断是标错了还是漏检了。
+            # 打印两侧 id，便于区分标错与漏检。
             print(f"       标注={item['answer_id']}  实际={ids}")
-    rate = hits / len(eval_set) if eval_set else 0.0  # 我兜底空集，避免除零
+    rate = hits / len(eval_set) if eval_set else 0.0  # 空集兜底，避免除零
     print(f"Hit Rate = {hits}/{len(eval_set)} = {rate:.2f}")
     return rate
 
 
 def parse_score(text):
-    """我从 judge 输出里抠 0/1 分，兼容 markdown 代码块包裹。
+    """从 judge 输出提取 0/1 分，兼容 markdown 代码块包裹。
 
-    LLM 常在 JSON 外套 ```json，直接 json.loads 会失败，所以我先剥掉。
+    LLM 常在 JSON 外包裹 ```json，直接 json.loads 会失败，须先剥离。
     """
     cleaned = text.strip().strip("`").removeprefix("json").strip()
     try:
         return int(json.loads(cleaned)["score"])
     except Exception:
-        # 我抠不到就按 0 判：无法证明忠实，就当它不忠实。
+        # 提取失败按 0 判：无法证明忠实即视为不忠实。
         return 0
 
 
 def faithfulness(eval_set):
-    """我用固定 RAG 图生成回答，再让 judge 判它是否忠于资料，返回平均分。
+    """用固定 RAG 图生成回答，再让 judge 判断是否忠于资料，返回平均分。
 
-    我给每题独立 thread_id，免得 checkpointer 把上一题历史带进来。
+    每题设独立 thread_id，避免 checkpointer 串入上一题历史。
     """
-    # 我不在 prompt 里写 JSON 花括号示例——会和 .format 冲突，改用文字描述字段。
+    # prompt 中禁止写 JSON 花括号示例，避免与 .format 冲突；改用文字描述字段。
     judge_prompt = """你是评估员。判断「回答」里每个事实论断是否都能在「资料」里找到依据。
 只输出一个 JSON 对象，字段 score(取值 0 或 1) 和 reason(简短理由)，不要输出其它文字。
 score=1 表示完全忠于资料；score=0 表示有编造或超出资料的内容。
@@ -214,7 +215,7 @@ score=1 表示完全忠于资料；score=0 表示有编造或超出资料的内�
 {answer}"""
     scores = []
     for i, item in enumerate(eval_set):
-        # 我走 rewrite→retrieve→generate，从 state 里取 context 和回答。
+        # 走 rewrite→retrieve→generate，从 state 取 context 与回答。
         config: RunnableConfig = {"configurable": {"thread_id": f"eval-faith-{i}"}}
         state = graph.invoke({"messages": [("user", item["question"])]}, config=config)
         context = state["context"]
@@ -229,23 +230,23 @@ score=1 表示完全忠于资料；score=0 表示有编造或超出资料的内�
 
 
 def multi_gold_metrics(eval_set):
-    """我算多 gold 的 Hit@4 和 Recall@4：top-4 命中任一 gold 算对，Recall 看覆盖了几成。
+    """计算多 gold 的 Hit@4 与 Recall@4：top-4 命中任一 gold 算对，Recall 计覆盖比例。
 
-    我一次检索同时算两个指标，省掉一次计费的 rerank。
-    我跳过无答案题，否则 gold=[] 会让 Recall 除零、Hit 恒为 0。
-    单 gold 题的 Recall 非 0 即 1，这是它的固有性质，不是 bug。
+    一次检索同时计算两个指标，省掉一次计费 rerank。
+    跳过无答案题，避免 gold=[] 导致 Recall 除零、Hit 恒为 0。
+    单 gold 题 Recall 非 0 即 1，属固有性质而非 bug。
     """
     answerable = [x for x in eval_set if x.get("is_answerable", True)]
     hits = 0
     recalls = []
     for item in answerable:
-        docs = retriever.invoke(item["question"])  # 我检索这道题，拿 top-4
-        top_ids = [d.metadata["id"] for d in docs]  # 我取出实际召回的 id
-        golds = item["relevant_chunk_ids"]          # 该题的全部 gold
-        matched = [g for g in golds if g in top_ids]  # 我取交集：命中了哪些 gold
-        hit = len(matched) > 0                       # 中一个就算对
+        docs = retriever.invoke(item["question"])  # 检索该题，取 top-4
+        top_ids = [d.metadata["id"] for d in docs]  # 取实际召回 id
+        golds = item["relevant_chunk_ids"]  # 该题全部 gold
+        matched = [g for g in golds if g in top_ids]  # 取交集：命中哪些 gold
+        hit = len(matched) > 0  # 命中一个即算对
         hits += int(hit)
-        recall = len(matched) / len(golds) if golds else 0.0  # 我看覆盖了几成 gold
+        recall = len(matched) / len(golds) if golds else 0.0  # 计算 gold 覆盖比例
         recalls.append(recall)
         print(
             f"  [{'命中' if hit else '未中'}] recall={recall:.2f} "
@@ -262,16 +263,16 @@ def multi_gold_metrics(eval_set):
 
 
 def abstention_rate(eval_set):
-    """我算无答案题的拒答率：库里没答案时，模型该老实说"资料未提及"。
+    """计算无答案题拒答率：库内无答案时须明确回答「资料未提及」。
 
-    我用关键词启发式判定，零成本但不精确；严谨版该换 judge LLM。
-    我给每题独立 thread_id，防止历史串味；走 graph 会调 LLM，比 Hit Rate 贵。
+    关键词启发式判定，零成本但不精确；严谨判定应换 judge LLM。
+    每题设独立 thread_id 避免历史串味；走 graph 会调 LLM，成本高于 Hit Rate。
     """
     no_answer = [x for x in eval_set if not x.get("is_answerable", True)]
     if not no_answer:
         print("无答案题 0 道，跳过")
         return 0.0
-    # 我命中任一拒答词，就算它老实承认了"资料里没有"。
+    # 命中任一拒答词，即视为承认「资料里没有」。
     refusal_words = [
         "未提及",
         "没有提到",
@@ -297,10 +298,10 @@ def abstention_rate(eval_set):
 
 
 def multi_k_metrics(eval_set, ks=(1, 3, 5, 10)):
-    """我一次取 top-10，本地按 k 切片，打印 k=1/3/5/10 的 Hit@k 和 Recall@k。
+    """一次取 top-10，本地按 k 切片，打印 k=1/3/5/10 的 Hit@k 与 Recall@k。
 
-    我只调一次 invoke_ranked——按 k 各检索一遍会让 rerank 费用翻 4 倍。
-    k=4 的口径和线上一致，应等于现有 Hit@4；我跳过无答案题。
+    仅调用一次 invoke_ranked；按 k 逐次检索会让 rerank 费用翻 4 倍。
+    k=4 口径与线上一致，应等于现有 Hit@4；跳过无答案题。
     """
     answerable = [x for x in eval_set if x.get("is_answerable", True)]
     hits = {k: 0 for k in ks}
@@ -328,7 +329,7 @@ def multi_k_metrics(eval_set, ks=(1, 3, 5, 10)):
 
 
 if __name__ == "__main__":
-    # 我用开关切用法，不手改代码。
+    # 用命令行开关切换用法，避免手改代码。
     parser = argparse.ArgumentParser(description="第6步 RAG 评估")
     parser.add_argument("--bootstrap", action="store_true", help="生成候选评估集")
     parser.add_argument("--faithfulness", action="store_true", help="额外算忠实度")
@@ -342,12 +343,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     if args.find:
-        # 我优先扫关键词：不碰评估集，也不调 LLM。
+        # 关键词扫描优先：不读评估集，不调 LLM。
         find_gold(args.find)
     elif args.bootstrap:
         bootstrap()
     elif args.multi_k:
-        # 我只读评估集、不跑生成层，成本约 50 次 rerank。
+        # 只读评估集、不跑生成层，成本约 50 次 rerank。
         eval_set = load_eval_set()
         if eval_set:
             multi_k_metrics(eval_set)

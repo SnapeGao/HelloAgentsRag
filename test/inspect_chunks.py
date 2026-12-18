@@ -1,14 +1,14 @@
-"""我随机抽查 FAISS 里的切块原文，看 chunk_size=500 / overlap=50 切得怎么样。
+"""随机抽查 FAISS 切块原文，检查 chunk_size=800 / overlap=80 的切分效果。
 
-我直接读 docstore 的文本，不碰向量、不调 embedding，所以零成本。
+直接读取 docstore 文本，不碰向量、不调 embedding，零成本。
 
 用法（项目根目录执行）：
-    python -m test.inspect_chunks                       # 我随机抽 5 块
-    python -m test.inspect_chunks -n 10 --seed 42       # 我抽 10 块，固定种子可复现
-    python -m test.inspect_chunks --source CNbook_data  # 我只看电子书块
-    python -m test.inspect_chunks --source docs         # 我只看教程 md 块
-    python -m test.inspect_chunks --id "第十章#61"       # 我按 id 片段查某块
-    python -m test.inspect_chunks --stats               # 我只看字数分布
+    python -m test.inspect_chunks                       # 随机抽 5 块
+    python -m test.inspect_chunks -n 10 --seed 42       # 抽 10 块，固定种子可复现
+    python -m test.inspect_chunks --source CNbook_data  # 只看电子书块
+    python -m test.inspect_chunks --source docs         # 只看教程 md 块
+    python -m test.inspect_chunks --id "第十章#61"       # 按 id 片段查某块
+    python -m test.inspect_chunks --stats               # 只看字数分布
 """
 
 import argparse
@@ -17,18 +17,18 @@ import statistics
 
 from langchain_community.vectorstores import FAISS
 
-DB_PATH = "faiss_index"  # 我跟 retriever.py 用同一个库
+DB_PATH = "faiss_index_v2"  # 与 retriever.py 使用同一库
 
 
 def load_chunks():
-    """我加载全部切块；embedding 传 None，只读 docstore，不检索。"""
+    """加载全部切块；embedding 传 None，只读 docstore，不检索。"""
     db = FAISS.load_local(DB_PATH, None, allow_dangerous_deserialization=True)
-    # key 是 UUID，业务 id 在 metadata['id']；取法和 retriever.py 一致，看到的是同一批块。
+    # key 为 UUID，业务 id 在 metadata['id']；取法与 retriever.py 一致，确保看到同一批块。
     return list(db.docstore._dict.values())
 
 
 def show(chunk, idx: int) -> None:
-    """我打印一块：抬头给 id / source / 字数，正文原样输出。"""
+    """打印一块：抬头给 id / source / 字数，正文原样输出。"""
     meta = chunk.metadata
     text = chunk.page_content
     print(f"\n{'=' * 70}")
@@ -48,7 +48,7 @@ def main():
 
     docs = load_chunks()
 
-    # 模式 1：我看字数分布，判断 chunk_size 合不合理
+    # 模式 1：查看字数分布，判断 chunk_size 是否合理
     if args.stats:
         lens = sorted(len(d.page_content) for d in docs)
         print(f"总块数: {len(lens)}")
@@ -57,15 +57,15 @@ def main():
             print(f"  P{p}: {lens[int(len(lens) * p / 100)]}")
         return
 
-    # 模式 2：我按 id 查，评估时用来定位 gold 来自哪块
+    # 模式 2：按 id 查，评估时定位 gold 所属块
     if args.id:
         hit = [d for d in docs if args.id in d.metadata.get("id", "")]
         print(f"命中 {len(hit)} 块")
-        for i, d in enumerate(hit[:20]):  # 我最多打 20 块，防刷屏
+        for i, d in enumerate(hit[:20]):  # 最多打印 20 块，防刷屏
             show(d, i)
         return
 
-    # 模式 3：我随机抽样（默认），可用 source 只看书块或教程块
+    # 模式 3：随机抽样（默认），用 source 只看书块或教程块
     pool = docs
     if args.source:
         pool = [d for d in docs if args.source in d.metadata.get("source", "")]

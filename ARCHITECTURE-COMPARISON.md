@@ -133,7 +133,7 @@ if enable_hyde: expansions.append(_prompt_hyde(query))
 
 1. **能力参数化**：把 MQE/HyDE/top_k 做成开关，而不是写死在流程里——和你 prompt 版本开关同思路。
 2. **小函数 + `_` 前缀私有**：`_prompt_mqe` / `_prompt_hyde` 一眼知道是内部工具；你的 `_tokenize` / `_rerank` 已是这个风格。
-3. **CJK token 估算**：`_approx_token_len` / `_is_cjk` 用于精确控制分块；你的 `chunk_size=500` 是字符数口径，若以后按 token 切可借鉴。
+3. **CJK token 估算**：`_approx_token_len` / `_is_cjk` 用于精确控制分块；你的 `chunk_size=800` 是字符数口径，若以后按 token 切可借鉴。
 
 ---
 
@@ -309,7 +309,7 @@ fail 则带着"上次答案不够忠实"重生成一次，**最多重试 1 次**
 | 维度 | 提升 | 说明 |
 |---|---|---|
 | 出处可读性 | **大（质变）** | `docs/第8章.md#123` → `8.3 记忆 > 8.3.5 高级检索 > MQE`，每次回答都受益 |
-| 答案主题纯度 | 中 | 同标题内容聚一块，不跨节混杂；overlap=50 已部分缓解 |
+| 答案主题纯度 | 中 | 同标题内容聚一块，不跨节混杂；overlap=80 已部分缓解 |
 | Hit@k | 小甚至负 | 已 0.94 天花板；标题对"问题词命中块"帮助有限 |
 | 覆盖 | 一半 | epub 书无 `#` 标题，享受不到 |
 
@@ -384,7 +384,7 @@ def split_documents_by_heading(docs: list[Document]) -> list[Document]:
         拼进去会稀释正文语义（实测命中率反降），只用于出处展示。
     """
     splitter = RecursiveCharacterTextSplitter(
-        chunk_size=500, chunk_overlap=50,
+        chunk_size=800, chunk_overlap=80,
         separators=["\n\n", "\n", "。", "，", " ", ""],
     )
     out: list[Document] = []

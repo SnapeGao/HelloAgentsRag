@@ -172,7 +172,12 @@ python -m test.inspect_chunks --stats    # 切块字数分布（零成本）
 python -m test.inspect_chunks -n 5       # 随机抽查切块原文（零成本）
 python -m test.t02                       # 看 ReAct 每步节点更新，验证路由
 ```
-
+## 测试
+### 基线 base 向量召回返回结果
+实验1 base+BM25
+实验2 base+BM25+rerank
+实验3 base+BM25+rerank+MQE
+实验4 base+BM25+rerank+MQE+HyDE
 ## 当前结果
 
 主口径采用多 gold **Hit Rate@3**（k=1/3/5/10 是 IR 标准档位）：
@@ -201,3 +206,10 @@ python -m test.t02                       # 看 ReAct 每步节点更新，验证
 - **MQE 开关**：`USE_MQE=1` 打开多查询扩展，收口在 retriever 内部，评估脚本无需改动，便于单变量 A/B。
 - **人机回路**：工具执行前 `interrupt()` 暂停，用户批准才真正检索，拒绝则回一条拒绝消息给模型。
 - **门面封装**：`HelloAgentsRAG.ask()` 统一三种图的调用与 config；遇审批抛错，不替用户擅自批准。
+
+
+# 后记（自用）
+- 切分后的字符能否去掉？像<strong>用户提示（System Prompt）</strong>   的“</strong>”
+- 分块后的path有标题，是不是也可以用于搜索召回？
+- 设计权限控制？
+- 多查询扩展（MQE）和假设文档嵌入（HyDE

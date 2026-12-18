@@ -1,28 +1,28 @@
-"""我用它看 ReAct 图每步吐出什么，确认 agent → tools → agent 的路由。"""
+"""观察 ReAct 图每步输出，确认 agent → tools → agent 路由。"""
 
 import os
 import sys
 from pathlib import Path
 
-# 我把项目根塞进 sys.path 再 chdir：前者修 import src，后者让 .env 和向量库找得到。
-# 两套机制不同，得分别处理。
+# 将项目根加入 sys.path 以解析 import src；切换到项目根以定位 .env 与向量库。
+# 两套机制相互独立。
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-sys.path.insert(0, str(PROJECT_ROOT))  # 我传 str：sys.path 不吃 Path 对象
-os.chdir(PROJECT_ROOT)                 # 我在 import 前切，导入时会加载 .env 和向量库
+sys.path.insert(0, str(PROJECT_ROOT))  # 传 str：sys.path 不接受 Path 对象
+os.chdir(PROJECT_ROOT)                 # import 前切换，导入时加载 .env 与向量库
 
 from langchain_core.runnables import RunnableConfig
 from src.graphs import react_graph
 
 config: RunnableConfig = {
     "configurable": {"thread_id": "react-001"},
-    "recursion_limit": 10,  # 我设上限，防死循环
+    "recursion_limit": 10,  # 设上限，防死循环
 }
-# 我用 updates 模式看每步返回字段，直接看出路由走了哪条边。
+# 用 updates 模式查看每步返回字段，确认路由走向。
 for chunk in react_graph.stream(
     {"messages": [("user", "ReAct 是什么？它的核心循环是怎样的？")]},
     config,
     stream_mode="updates",
 ):
     print("节点更新:", chunk)
-    # 我期望：agent(tool_calls) → tools(tool 结果) → agent(最终答案)
+    # 预期顺序：agent(tool_calls) → tools(tool 结果) → agent(最终答案)

@@ -5,6 +5,7 @@ __pycache__/
 *.db-shm
 *.db-wal
 faiss_index/
+faiss_index_v2/
 # 记忆系统运行时数据：chromadb 落盘 + sqlite 事件表/图，均可重建
 memory_data/
 memory_data.chroma/
