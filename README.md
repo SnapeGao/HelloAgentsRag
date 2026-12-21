@@ -95,14 +95,14 @@ HelloAgentsRag/
 ├── .gitignore
 ├── .vscode/settings.json             # 编辑器配置（conda 环境 / 自动保存）
 ├── requirements.txt                  # 固定版本依赖清单
-├── ABLATION-EXPERIMENT.md            # 消融实验方案与代码说明
-├── CHUNKING-V2.md                    # V2 标题切分方案手册
-├── TEST-RESULTS.md                   # V1 评估结果与踩坑记录
-├── RAG-FLOW.md                       # RAG 全链路函数、输入输出、LLM 调用点
-├── ARCHITECTURE-COMPARISON.md        # 教学框架 vs 工程框架对照
-├── PROMPT-ENGINEERING.md             # 提示词工程规划
-├── MEMORY-DESIGN.md                  # 记忆系统设计
-├── RESUME.md                         # 简历要点
+├── docs/                             # 设计与实验文档
+│   ├── ABLATION-EXPERIMENT.md        # 消融实验方案与代码说明
+│   ├── CHUNKING-V2.md                # V2 标题切分方案手册
+│   ├── TEST-RESULTS.md               # V1 评估结果与踩坑记录
+│   ├── RAG-FLOW.md                   # RAG 全链路函数、输入输出、LLM 调用点
+│   ├── ARCHITECTURE-COMPARISON.md    # 教学框架 vs 工程框架对照
+│   ├── PROMPT-ENGINEERING.md         # 提示词工程规划
+│   └── MEMORY-DESIGN.md              # 记忆系统设计
 └── README.md
 ```
 
@@ -209,7 +209,7 @@ python -m test.t02                                         # 看 ReAct 每步节
 4. **全开反而退化（exp5 ≈ exp2）**：MQE 4 路 + HyDE 1 路共 9 路召回挤同一个 RRF 池，增益互相抵消——扩路类模块叠加存在稀释交互效应，每加一路都要重新验证全链路。
 5. **推荐线上配置 = exp4**：向量 + BM25(RRF) + rerank + HyDE，MQE 关闭。
 
-**V1 历史结果**（旧库 / 55 题，口径不同不可直接对比）：Hit@3=0.94、faithfulness=0.92、拒答 5/5，详见 `TEST-RESULTS.md`。
+**V1 历史结果**（旧库 / 55 题，口径不同不可直接对比）：Hit@3=0.94、faithfulness=0.92、拒答 5/5，详见 `docs/TEST-RESULTS.md`。
 
 ## 关键设计
 

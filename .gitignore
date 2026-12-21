@@ -13,3 +13,4 @@ checkpoints/
 .venv/
 .DS_Store
 resource/
+RESUME.md

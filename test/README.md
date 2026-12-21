@@ -18,7 +18,7 @@
 | `result_ablation.json/` | **消融实验结果目录**：base + exp1~exp5 共 6 组，每组一个 JSON | 数据文件 |
 | `__init__.py` | 使 `test` 成为 Python 包 | 无 |
 
-消融实验的完整方案（实验矩阵、模块开关设计、代码注释）见项目根目录 `ABLATION-EXPERIMENT.md`；**本文第八章是实验结果与分析结论**。
+消融实验的完整方案（实验矩阵、模块开关设计、代码注释）见 `docs/ABLATION-EXPERIMENT.md`；**本文第八章是实验结果与分析结论**。
 
 ---
 
