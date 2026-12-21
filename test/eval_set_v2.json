@@ -2,8 +2,12 @@
   {
     "query": "什么是agent的工作记忆？",
     "query_type": "single",
-    "relevant_chunk_ids": ["docs/chapter8/第八章 记忆与检索.md#49"],
-    "all_relevant_chunk_ids": ["docs/chapter8/第八章 记忆与检索.md#49"],
+    "relevant_chunk_ids": [
+      "docs/chapter8/第八章 记忆与检索.md#49"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter8/第八章 记忆与检索.md#49"
+    ],
     "reference_answer": "工作记忆是记忆系统中最活跃的部分，它负责存储当前对话会话中的临时信息。工作记忆的设计重点在于快速访问和自动清理，这种设计确保了系统的响应速度和资源效率。工作记忆采用了纯内存存储方案，配合TTL（Time To Live）机制进行自动清理。这种设计的优势在于访问速度极快，但也意味着工作记忆的内容在系统重启后会丢失。这种特性正好符合工作记忆的定位，存储临时的、易变的信息。  ",
     "fact_list": [],
     "note": ""
@@ -43,8 +47,12 @@
   {
     "query": "MCP 协议由哪个团队提出，其核心设计理念是什么？",
     "query_type": "single",
-    "relevant_chunk_ids": ["docs/chapter10/第十章 智能体通信协议.md#6"],
-    "all_relevant_chunk_ids": ["docs/chapter10/第十章 智能体通信协议.md#6"],
+    "relevant_chunk_ids": [
+      "docs/chapter10/第十章 智能体通信协议.md#6"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter10/第十章 智能体通信协议.md#6"
+    ],
     "reference_answer": "MCP（Model Context Protocol）由 Anthropic 团队提出，其核心设计理念是标准化智能体与外部工具/资源的通信方式.",
     "fact_list": [],
     "note": ""
@@ -52,8 +60,12 @@
   {
     "query": "对 Qwen3-0.6B 做全量微调时，FP16 下大约需要多少显存？",
     "query_type": "single",
-    "relevant_chunk_ids": ["docs/chapter11/第十一章 Agentic-RL.md#65"],
-    "all_relevant_chunk_ids": ["docs/chapter11/第十一章 Agentic-RL.md#65"],
+    "relevant_chunk_ids": [
+      "docs/chapter11/第十一章 Agentic-RL.md#65"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter11/第十一章 Agentic-RL.md#65"
+    ],
     "reference_answer": "对于 Qwen3-0.6B(0.6B 参数)，全量微调需要约 12GB 显存(FP16)。",
     "fact_list": [],
     "note": ""
@@ -113,7 +125,9 @@
   {
     "query": "虚拟角色互动系统的好感度等级是如何划分的？",
     "query_type": "single",
-    "relevant_chunk_ids": ["docs/chapter15/第十五章 构建赛博小镇.md#10"],
+    "relevant_chunk_ids": [
+      "docs/chapter15/第十五章 构建赛博小镇.md#10"
+    ],
     "all_relevant_chunk_ids": [
       "docs/chapter15/第十五章 构建赛博小镇.md#10",
       "docs/chapter15/第十五章 构建赛博小镇.md#36",
@@ -126,8 +140,12 @@
   {
     "query": "BFCL 基准主要评估智能体的哪方面能力？",
     "query_type": "single",
-    "relevant_chunk_ids": ["docs/chapter12/第十二章 智能体性能评估.md#154"],
-    "all_relevant_chunk_ids": ["docs/chapter12/第十二章 智能体性能评估.md#154"],
+    "relevant_chunk_ids": [
+      "docs/chapter12/第十二章 智能体性能评估.md#154"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter12/第十二章 智能体性能评估.md#154"
+    ],
     "reference_answer": "BFCL 基准主要评估智能体的函数调用准确性。",
     "fact_list": [],
     "note": ""
@@ -135,8 +153,12 @@
   {
     "query": "ELIZA 聊天机器人的设计思想是什么？",
     "query_type": "single",
-    "relevant_chunk_ids": ["docs/chapter2/第二章 智能体发展史.md#15"],
-    "all_relevant_chunk_ids": ["docs/chapter2/第二章 智能体发展史.md#15"],
+    "relevant_chunk_ids": [
+      "docs/chapter2/第二章 智能体发展史.md#15"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter2/第二章 智能体发展史.md#15"
+    ],
     "reference_answer": "ELIZA 聊天机器人的设计思想是它从不正面回答问题或提供信息，而是通过识别用户输入中的关键词，然后应用一套预设的转换规则，将用户的陈述转化为一个开放式的提问。",
     "fact_list": [],
     "note": ""
@@ -157,8 +179,12 @@
   {
     "query": "Decoder-Only 架构的由来是什么？",
     "query_type": "single",
-    "relevant_chunk_ids": ["docs/chapter3/第三章 大语言模型基础.md#41"],
-    "all_relevant_chunk_ids": ["docs/chapter3/第三章 大语言模型基础.md#41"],
+    "relevant_chunk_ids": [
+      "docs/chapter3/第三章 大语言模型基础.md#41"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter3/第三章 大语言模型基础.md#41"
+    ],
     "reference_answer": "OpenAI 在开发GPT时，提出了一个更简单的思想:无论是回答问题、写故事还是生成代码，本质上都是在一个已有的文本序列后面，一个词一个词地添加最合理的内容。基于这个思想，GPT 做了一个大胆的简化：它完全抛弃了编码器，只保留了解码器部分。这就是Decoder-Only架构的由来。",
     "fact_list": [],
     "note": ""
@@ -166,8 +192,12 @@
   {
     "query": "NoteTool 的结构化笔记采用什么存储格式？",
     "query_type": "single",
-    "relevant_chunk_ids": ["docs/chapter9/第九章 上下文工程.md#57"],
-    "all_relevant_chunk_ids": ["docs/chapter9/第九章 上下文工程.md#57"],
+    "relevant_chunk_ids": [
+      "docs/chapter9/第九章 上下文工程.md#57"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter9/第九章 上下文工程.md#57"
+    ],
     "reference_answer": "NoteTool 采用了 Markdown + YAML 的混合格式，这种设计兼顾了结构化和可读性。",
     "fact_list": [],
     "note": ""
@@ -188,8 +218,12 @@
   {
     "query": "智能体数据生成质量评估中的 LLM Judge 是如何工作的？",
     "query_type": "single",
-    "relevant_chunk_ids": ["docs/chapter12/第十二章 智能体性能评估.md#106"],
-    "all_relevant_chunk_ids": ["docs/chapter12/第十二章 智能体性能评估.md#106"],
+    "relevant_chunk_ids": [
+      "docs/chapter12/第十二章 智能体性能评估.md#106"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter12/第十二章 智能体性能评估.md#106"
+    ],
     "reference_answer": "LLM Judge 通过使用大语言模型作为评委，可以自动化地从多个维度评估生成数据的质量，不仅大幅提升评估效率，还能保持评估标准的一致性。更重要的是，LLM Judge 可以提供详细的评分理由和改进建议，帮助我们理解生成数据的优缺点，为后续优化提供方向。",
     "fact_list": [],
     "note": ""
@@ -209,7 +243,6 @@
     "fact_list": [],
     "note": ""
   },
-
   {
     "query": "量子数据中心和传统数据中心相比有什么特点？",
     "query_type": "single",
@@ -272,8 +305,12 @@
   {
     "query": "工作记忆、情景记忆等不同记忆类型的划分口径有什么差异？",
     "query_type": "single",
-    "relevant_chunk_ids": ["docs/chapter8/第八章 记忆与检索.md#1"],
-    "all_relevant_chunk_ids": ["docs/chapter8/第八章 记忆与检索.md#1"],
+    "relevant_chunk_ids": [
+      "docs/chapter8/第八章 记忆与检索.md#1"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter8/第八章 记忆与检索.md#1"
+    ],
     "reference_answer": "感觉记忆的持续时间极短（0.5-3秒），容量巨大，负责暂时保存感官接收到的所有信息。工作记忆的持续时间短（15-30秒），容量有限（7±2个项目），负责当前任务的信息处理。长期记忆的持续时间长（可达终生），容量几乎无限。",
     "fact_list": [],
     "note": ""
@@ -358,7 +395,6 @@
     "fact_list": [],
     "note": ""
   },
-
   {
     "query": "跨模态检索和 RAG 的召回优化，在提升检索质量上有什么相通之处？",
     "query_type": "cross",
@@ -464,7 +500,6 @@
     ],
     "note": ""
   },
-
   {
     "query": "提示词工程和大模型的通用推理能力，分别如何提升智能体的任务表现？",
     "query_type": "cross",
@@ -525,15 +560,6 @@
     "note": ""
   },
   {
-    "query": "ToolRegistry 工具管理与工具注册机制的设计有什么继承与发展？",
-    "query_type": "cross",
-    "relevant_chunk_ids": [],
-    "all_relevant_chunk_ids": [],
-    "reference_answer": "",
-    "fact_list": [],
-    "note": ""
-  },
-  {
     "query": "多模态场景的 LoRA 微调与语言模型的 LoRA 实现各自侧重什么？",
     "query_type": "cross",
     "relevant_chunk_ids": [
@@ -549,28 +575,14 @@
     "note": ""
   },
   {
-    "query": "逐步思考与 ReAct 范式对推理过程外显的处理有何不同？",
-    "query_type": "cross",
-    "relevant_chunk_ids": [],
-    "all_relevant_chunk_ids": [],
-    "reference_answer": "",
-    "fact_list": [],
-    "note": ""
-  },
-  {
-    "query": "文件系统访问工具的安全机制与 MCP 工具调用的安全约束有何不同？",
-    "query_type": "cross",
-    "relevant_chunk_ids": [],
-    "all_relevant_chunk_ids": [],
-    "reference_answer": "",
-    "fact_list": [],
-    "note": ""
-  },
-  {
     "query": "Workflow 与 Agent 的差异是什么？",
     "query_type": "single",
-    "relevant_chunk_ids": ["docs/chapter1/第一章 初识智能体.md#39"],
-    "all_relevant_chunk_ids": ["docs/chapter1/第一章 初识智能体.md#39"],
+    "relevant_chunk_ids": [
+      "docs/chapter1/第一章 初识智能体.md#39"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter1/第一章 初识智能体.md#39"
+    ],
     "reference_answer": "",
     "fact_list": [],
     "note": ""
@@ -663,6 +675,317 @@
     "all_relevant_chunk_ids": [],
     "reference_answer": "知识库无相关信息，无法回答",
     "fact_list": [],
+    "note": ""
+  },
+  {
+    "query": "智能体和普通的聊天机器人有什么区别？",
+    "query_type": "cross",
+    "relevant_chunk_ids": [
+      "docs/chapter1/第一章 初识智能体.md#1",
+      "docs/chapter1/第一章 初识智能体.md#2",
+      "docs/chapter2/第二章 智能体发展史.md#26"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter1/第一章 初识智能体.md#1",
+      "docs/chapter1/第一章 初识智能体.md#2",
+      "docs/chapter2/第二章 智能体发展史.md#26"
+    ],
+    "reference_answer": "普通聊天机器人（如 ELIZA 这类规则系统）基于模式匹配与文本替换，无状态、无上下文记忆，只能被动响应当前输入；智能体则被定义为能通过传感器感知环境并自主决策行动的实体，核心是自主性——可以规划多步任务、维护状态与记忆、调用工具与外部世界交互。",
+    "fact_list": [
+      "规则聊天机器人基于模式匹配、无状态、无上下文记忆",
+      "智能体具备自主性，能感知环境并自主决策行动",
+      "智能体可以规划多步任务并调用工具与外部交互"
+    ],
+    "note": ""
+  },
+  {
+    "query": "什么是 ReAct 模式？它为什么比单纯的思维链更有效？",
+    "query_type": "cross",
+    "relevant_chunk_ids": [
+      "docs/chapter4/第四章 智能体经典范式构建.md#10",
+      "docs/chapter4/第四章 智能体经典范式构建.md#11",
+      "docs/chapter4/第四章 智能体经典范式构建.md#12"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter4/第四章 智能体经典范式构建.md#10",
+      "docs/chapter4/第四章 智能体经典范式构建.md#11",
+      "docs/chapter4/第四章 智能体经典范式构建.md#12"
+    ],
+    "reference_answer": "ReAct 是让模型交替进行推理与行动的经典智能体范式，核心是不断重复 Thought→Action→Observation 的循环。单纯的思维链属于'纯思考'型方法，无法与外部世界交互；ReAct 在推理过程中插入工具调用，把外部观察结果反馈给模型，因此能处理需要实时信息、计算或验证的任务。",
+    "fact_list": [
+      "ReAct 让模型交替进行推理和行动",
+      "ReAct 的循环是 Thought→Action→Observation",
+      "思维链属于纯思考型方法，无法与外部世界交互获取新信息"
+    ],
+    "note": ""
+  },
+  {
+    "query": "智能体为什么需要记忆？常见的记忆分为哪些类型？",
+    "query_type": "cross",
+    "relevant_chunk_ids": [
+      "docs/chapter8/第八章 记忆与检索.md#7",
+      "docs/chapter8/第八章 记忆与检索.md#25",
+      "docs/chapter8/第八章 记忆与检索.md#26"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter8/第八章 记忆与检索.md#7",
+      "docs/chapter8/第八章 记忆与检索.md#25",
+      "docs/chapter8/第八章 记忆与检索.md#26"
+    ],
+    "reference_answer": "记忆让智能体跨会话保持上下文连续性，通过检索验证还能减少幻觉、增强可解释性。参考认知科学，记忆系统包含工作记忆、情景记忆、语义记忆等类型：情景记忆长期存储具体交互事件，支持按时间序列或主题回顾，是智能体'复盘'和学习经历的基础。",
+    "fact_list": [
+      "记忆让智能体跨会话保持上下文连续",
+      "通过检索验证可减少幻觉并增强可解释性",
+      "记忆分为工作记忆、情景记忆等类型，情景记忆长期存储交互事件"
+    ],
+    "note": ""
+  },
+  {
+    "query": "什么是 RAG？它的工作流程是怎样的？",
+    "query_type": "cross",
+    "relevant_chunk_ids": [
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#2",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#12",
+      "docs/chapter8/第八章 记忆与检索.md#73"
+    ],
+    "all_relevant_chunk_ids": [
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#2",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#12",
+      "docs/chapter8/第八章 记忆与检索.md#73"
+    ],
+    "reference_answer": "RAG 即检索增强生成，通过外部知识库为大模型补充信息以生成更可靠的回答。基本流程：将知识文本切块并向量化存入向量存储库（支持按语义相似性检索非结构化数据）→ 用户提问时检索召回相关文本 → 拼接进提示词 → LLM 基于召回内容生成答案。RAG 的发展经历了朴素、高级到模块化等阶段。",
+    "fact_list": [
+      "RAG 即检索增强生成，用外部知识补充大模型",
+      "流程包括切块向量化入库、检索召回、拼接提示词、LLM 生成",
+      "向量存储库支持按语义相似性搜索非结构化数据"
+    ],
+    "note": ""
+  },
+  {
+    "query": "大模型为什么会产生幻觉？RAG 如何缓解幻觉问题？",
+    "query_type": "cross",
+    "relevant_chunk_ids": [
+      "docs/chapter8/第八章 记忆与检索.md#7",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#15"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter8/第八章 记忆与检索.md#7",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#15"
+    ],
+    "reference_answer": "幻觉源于模型基于参数化知识自由生成、缺乏可靠事实依据。RAG 通过在生成前检索相关文档，让模型基于检索到的信息作答，从而降低出现幻觉的概率；同时检索验证提供了信息来源，增强答案的可解释性与可信度。",
+    "fact_list": [
+      "幻觉源于模型缺乏可靠事实依据的自由生成",
+      "RAG 检索相关信息作为生成依据，能降低幻觉概率",
+      "检索验证还能提供信息来源、增强可解释性"
+    ],
+    "note": ""
+  },
+  {
+    "query": "已经能微调模型了，为什么还要用 RAG？两者应该怎么选？",
+    "query_type": "cross",
+    "relevant_chunk_ids": [
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#5",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#6"
+    ],
+    "all_relevant_chunk_ids": [
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#5",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#6"
+    ],
+    "reference_answer": "微调通过在数据上训练修改模型参数，成本高、知识更新慢；RAG 把知识外挂为可检索的知识库，无需重新训练、知识可实时更新、答案可溯源。需要频繁更新知识、要求可解释溯源时优先 RAG；深度对齐领域行为风格才考虑微调，两者也可结合。",
+    "fact_list": [
+      "微调修改模型参数，成本高、知识更新慢",
+      "RAG 外挂知识库，无需重训、知识可实时更新",
+      "需要知识实时更新或溯源时优先 RAG"
+    ],
+    "note": ""
+  },
+  {
+    "query": "向量检索和关键词检索各有什么特点？什么场景需要结合使用？",
+    "query_type": "cross",
+    "relevant_chunk_ids": [
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第3章 文本召回模型#15",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第3章 文本召回模型#18",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#41"
+    ],
+    "all_relevant_chunk_ids": [
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第3章 文本召回模型#15",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第3章 文本召回模型#18",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#41"
+    ],
+    "reference_answer": "稠密向量检索基于深度学习模型，能捕捉文本上下文语义，擅长语义级匹配但依赖向量质量；BM25 等稀疏检索基于词频统计（并考虑词频饱和度），擅长精确关键词匹配、不依赖训练。多检索器融合借鉴集成学习思想，把多路召回结果合并，兼顾语义与关键词匹配，提高召回效果。",
+    "fact_list": [
+      "稠密向量检索能捕捉上下文语义",
+      "BM25 基于词频统计并考虑词频饱和度",
+      "多检索器融合结合多路召回优点，提升召回效果"
+    ],
+    "note": ""
+  },
+  {
+    "query": "RAG 系统的回答效果不好，可以从哪些环节入手优化？",
+    "query_type": "cross",
+    "relevant_chunk_ids": [
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#14",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#41",
+      "docs/chapter8/第八章 记忆与检索.md#73"
+    ],
+    "all_relevant_chunk_ids": [
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#14",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#41",
+      "docs/chapter8/第八章 记忆与检索.md#73"
+    ],
+    "reference_answer": "可从多个环节入手：① 文本切块——切块策略直接决定入库粒度与召回质量；② 召回环节——查询改写、多检索器融合、重排等；③ 范式升级——高级 RAG 在检索前后增加优化步骤（如重排序、压缩）。建议先定位瓶颈在检索还是生成，再针对性优化。",
+    "fact_list": [
+      "文本切块策略影响入库与召回质量",
+      "召回环节可做多检索器融合等优化",
+      "高级 RAG 在检索前后增加优化步骤"
+    ],
+    "note": ""
+  },
+  {
+    "query": "怎么评估 RAG 系统的效果？有哪些常用方法？",
+    "query_type": "cross",
+    "relevant_chunk_ids": [
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#45",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#47",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#48"
+    ],
+    "all_relevant_chunk_ids": [
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#45",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#47",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#48"
+    ],
+    "reference_answer": "分两个层面评估：① 召回环节——看召回文本是否包含问题对应答案，直接影响最终回答质量；② 生成环节——用 ROUGE、BLEU 等传统 NLP 指标与参考答案比对词重合度。多数方法需要参考答案，可利用 LlamaIndex 的 DatasetGenerator 等接口根据原始文本自动构造测试集；也有 RetrieverEvaluator 这类现成评估接口。",
+    "fact_list": [
+      "召回评估看召回文本是否包含答案",
+      "ROUGE、BLEU 等传统指标需要参考答案",
+      "可用 DatasetGenerator 自动构造评估测试集"
+    ],
+    "note": ""
+  },
+  {
+    "query": "怎么写出高质量的提示词？有什么通用的方法？",
+    "query_type": "cross",
+    "relevant_chunk_ids": [
+      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.4 提示词万能公式#1",
+      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.5 高效使用提示词的技巧#1",
+      "docs/chapter3/第三章 大语言模型基础.md#45"
+    ],
+    "all_relevant_chunk_ids": [
+      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.4 提示词万能公式#1",
+      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.5 高效使用提示词的技巧#1",
+      "docs/chapter3/第三章 大语言模型基础.md#45"
+    ],
+    "reference_answer": "提示词是我们与大模型'大脑'沟通的语言。通用方法：① 用提示词万能公式，按要素（主体、场景等）组合构造完整提示词；② 使用进阶技巧，如设定角色、要求创造性回答、给出示例（少样本）等，使模型输出更有针对性。",
+    "fact_list": [
+      "提示词是与大模型沟通的语言",
+      "万能公式按要素组合构造提示词",
+      "进阶技巧包括角色设定、要求创造性回答等"
+    ],
+    "note": ""
+  },
+  {
+    "query": "大模型生成文本时的温度参数是什么？调高调低有什么影响？",
+    "query_type": "cross",
+    "relevant_chunk_ids": [
+      "docs/chapter3/第三章 大语言模型基础.md#46",
+      "docs/chapter3/第三章 大语言模型基础.md#47",
+      "docs/chapter3/第三章 大语言模型基础.md#48"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter3/第三章 大语言模型基础.md#46",
+      "docs/chapter3/第三章 大语言模型基础.md#47",
+      "docs/chapter3/第三章 大语言模型基础.md#48"
+    ],
+    "reference_answer": "温度 T 通过调整 token 概率分布的陡峭程度控制生成：T 变小分布更陡峭，生成保守、重复率高，适合确定性任务；T 变大分布更平滑，输出更多样、有创造性。与 Top-k/Top-p 的区别：温度调整整个分布而不改变候选集；当温度设为 0 时输出确定，Top-k 和 Top-p 将不再起作用。",
+    "fact_list": [
+      "温度 T 调整概率分布陡峭程度，不改变候选集",
+      "T 小生成保守重复率高，T 大更多样",
+      "T=0 时 Top-k 和 Top-p 失效"
+    ],
+    "note": ""
+  },
+  {
+    "query": "智能体是怎么调用工具的？一个好用的工具应该包含什么？",
+    "query_type": "cross",
+    "relevant_chunk_ids": [
+      "docs/chapter4/第四章 智能体经典范式构建.md#14",
+      "docs/chapter4/第四章 智能体经典范式构建.md#15",
+      "docs/chapter7/第七章 构建你的Agent框架.md#79"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter4/第四章 智能体经典范式构建.md#14",
+      "docs/chapter4/第四章 智能体经典范式构建.md#15",
+      "docs/chapter7/第七章 构建你的Agent框架.md#79"
+    ],
+    "reference_answer": "工具是大语言模型这个'大脑'与外部世界交互的手段：LLM 输出工具名与参数，执行器调用对应函数并把观察结果返回给模型。一个良好定义的工具包含三个核心要素：名称、描述、参数。框架层面通过 Tool 基类与 ToolRegistry 注册机制标准化管理工具，支持扩展与自定义开发。",
+    "fact_list": [
+      "工具是智能体与外部世界交互的手段",
+      "良好定义的工具包含名称、描述、参数三要素",
+      "框架用 Tool 基类和注册机制统一管理工具"
+    ],
+    "note": ""
+  },
+  {
+    "query": "多个智能体协作时为什么需要通信协议？主流的协议有哪些？",
+    "query_type": "cross",
+    "relevant_chunk_ids": [
+      "docs/chapter10/第十章 智能体通信协议.md#0",
+      "docs/chapter10/第十章 智能体通信协议.md#4",
+      "docs/chapter10/第十章 智能体通信协议.md#6"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter10/第十章 智能体通信协议.md#0",
+      "docs/chapter10/第十章 智能体通信协议.md#4",
+      "docs/chapter10/第十章 智能体通信协议.md#6"
+    ],
+    "reference_answer": "单体智能体能力有限，构建复杂 AI 系统需要多个智能体协作，通信协议解决的是标准化连接问题——没有协议时每接入一个新服务都要重复适配；有了协议（如 MCP 服务器），智能体可自动获得全部工具。主流协议有三种：MCP、A2A、ANP，分别面向不同通信场景。",
+    "fact_list": [
+      "复杂 AI 系统需要多智能体协作",
+      "协议解决工具接入标准化，避免逐个适配",
+      "主流协议包括 MCP、A2A、ANP"
+    ],
+    "note": ""
+  },
+  {
+    "query": "怎么评估一个智能体的好坏？",
+    "query_type": "cross",
+    "relevant_chunk_ids": [
+      "docs/chapter12/第十二章 智能体性能评估.md#1",
+      "docs/chapter12/第十二章 智能体性能评估.md#3",
+      "docs/chapter12/第十二章 智能体性能评估.md#4"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter12/第十二章 智能体性能评估.md#1",
+      "docs/chapter12/第十二章 智能体性能评估.md#3",
+      "docs/chapter12/第十二章 智能体性能评估.md#4"
+    ],
+    "reference_answer": "智能体评估首先要回答'为何需要评估'：看似能用的智能体在真实任务中会暴露工具调用、推理等问题。评估维度包括：① 工具调用能力——有专门的主流基准；② 通用能力——覆盖多步推理、知识运用、多模态理解等真实世界任务的综合表现。",
+    "fact_list": [
+      "评估能暴露智能体在真实任务中的问题",
+      "有专门的工具调用能力评估基准",
+      "通用能力评估覆盖多步推理、知识运用、多模态理解"
+    ],
+    "note": ""
+  },
+  {
+    "query": "上下文工程和提示词工程是什么关系？",
+    "query_type": "cross",
+    "relevant_chunk_ids": [
+      "docs/chapter9/第九章 上下文工程.md#2",
+      "docs/chapter9/第九章 上下文工程.md#4",
+      "docs/chapter3/第三章 大语言模型基础.md#45"
+    ],
+    "all_relevant_chunk_ids": [
+      "docs/chapter9/第九章 上下文工程.md#2",
+      "docs/chapter9/第九章 上下文工程.md#4",
+      "docs/chapter3/第三章 大语言模型基础.md#45"
+    ],
+    "reference_answer": "提示词工程聚焦单次输入——如何写好发给大模型这条 Prompt；上下文工程是提示词工程之后的演进，范围更大：管理智能体运行全过程的动态上下文（记忆、检索结果、工具输出、历史信息），循环运行的智能体会持续产生相关数据，必须周期性地提炼与组装上下文，才能让模型稳定'思考'与'行动'。",
+    "fact_list": [
+      "提示词工程聚焦单次输入的设计",
+      "上下文工程管理运行全程的动态上下文",
+      "循环运行的智能体需要周期性提炼上下文"
+    ],
     "note": ""
   }
 ]
