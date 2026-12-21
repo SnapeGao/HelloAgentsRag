@@ -10,7 +10,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 
 from ..core.llm import build_chat_model  # 原来在 graph.py 里直接建，现走工厂
 from ..state import RagState  # 从 state.py 导入，不再本地重复定义
-from ..rag.retriever import retriever
+from ..rag.retriever import retriever as rag_retriever
 
 llm = build_chat_model()
 
@@ -48,17 +48,6 @@ def rewrite(state: RagState) -> dict:
     return {"query": str(llm.invoke(prompt).content).strip()}
 
 
-def retrieve(state: RagState) -> dict:
-    """用改写后的问题检索，把命中片段拼成带出处的 context。"""
-    docs: list[Document] = retriever.invoke(
-        state["query"]
-    )  # 原变量名 dosc 是笔误，顺手改掉
-    context = "\n\n".join(
-        f"【出处：{d.metadata['id']}】 \n{d.page_content}" for d in docs
-    )
-    return {"context": context}
-
-
 def generate(state: RagState) -> dict:
     """有资料就按资料答并标出处；闲聊则自由回应。"""
     if state.get("route") == "chat":
@@ -74,26 +63,43 @@ def generate(state: RagState) -> dict:
     return {"messages": [resp]}
 
 
-# 组装图：注意 import 从 .retriever 变成 ..retriever（上一级包）
-builder = StateGraph(RagState)
-builder.add_node("route", route)
-builder.add_node("rewrite", rewrite)
-builder.add_node("retrieve", retrieve)
-builder.add_node("generate", generate)
-builder.add_edge(START, "route")
-builder.add_conditional_edges(
-    "route", lambda s: s["route"], {"rag": "rewrite", "chat": "generate"}
-)
-builder.add_edge("rewrite", "retrieve")
-builder.add_edge("retrieve", "generate")
-builder.add_edge("generate", END)
+def build_graph(retriever=None):
+    """组装 RAG 图。retriever=None 用线上默认；评测时注入消融配置的检索器。"""
+    _ret = retriever if retriever is not None else rag_retriever
 
-# db 文件名保持 checkpoints.db 不变，已有对话历史才不会丢。
-# 路径用 Path(__file__) 反推项目根，再拼 checkpoints/ —— 无论从哪个目录启动都能找到库，
-# 也不依赖 cwd（原来写相对文件名，换目录跑就会新建空库、历史丢失）。
-CHECKPOINTS_DIR = Path(__file__).resolve().parents[2] / "checkpoints"
-CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
-checkpointer = SqliteSaver(
-    sqlite3.connect(str(CHECKPOINTS_DIR / "checkpoints.db"), check_same_thread=False)
-)
-graph = builder.compile(checkpointer=checkpointer)
+    def retrieve(state: RagState) -> dict:
+        """用改写后的问题检索，把命中片段拼成带出处的 context。"""
+        docs = _ret.invoke(state["query"])
+        context = "\n\n".join(
+            f"【出处：{d.metadata['id']}】 \n{d.page_content}" for d in docs
+        )
+        return {"context": context}
+
+    # 组装图
+    builder = StateGraph(RagState)
+    builder.add_node("route", route)
+    builder.add_node("rewrite", rewrite)
+    builder.add_node("retrieve", retrieve)
+    builder.add_node("generate", generate)
+    builder.add_edge(START, "route")
+    builder.add_conditional_edges(
+        "route", lambda s: s["route"], {"rag": "rewrite", "chat": "generate"}
+    )
+    builder.add_edge("rewrite", "retrieve")
+    builder.add_edge("retrieve", "generate")
+    builder.add_edge("generate", END)
+
+    # db 文件名保持 checkpoints.db 不变，已有对话历史才不会丢。
+    # 路径用 Path(__file__) 反推项目根，再拼 checkpoints/ —— 无论从哪个目录启动都能找到库，
+    # 也不依赖 cwd（原来写相对文件名，换目录跑就会新建空库、历史丢失）。
+    CHECKPOINTS_DIR = Path(__file__).resolve().parents[2] / "checkpoints"
+    CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
+    checkpointer = SqliteSaver(
+        sqlite3.connect(
+            str(CHECKPOINTS_DIR / "checkpoints.db"), check_same_thread=False
+        )
+    )
+    return builder.compile(checkpointer=checkpointer)
+
+
+graph = build_graph()

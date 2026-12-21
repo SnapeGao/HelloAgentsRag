@@ -1,13 +1,13 @@
-"""批量跑 5 组消融 → 每组一个结果 JSON → 逐组报告 + 与 base 对比。
+"""批量跑检索消融（5~6 组）→ 每组一个结果 JSON → 逐组报告 + 与 base 对比。
 
-设计：不调用 eval_metrics.cmd_run（它把 retriever 和 graph 写死了），
+设计：不调用 eval_generation.cmd_run（它把 retriever 和 graph 写死了），
 只复用其中的 normalize / to_external / build_stats / print_report / print_compare，
 从而做到"评测逻辑不改、retriever 可换"。
 
 用法（项目根目录执行）：
-    python -m test.run_ablation
-    python -m test.run_ablation --ks 3,5,710 --k 5
-    python -m test.run_ablation --groups base exp2_rerank      # 只跑指定组
+    python -m test.run_ablation_retrieval
+    python -m test.run_ablation_retrieval --ks 3,5,7,10 --k 5
+    python -m test.run_ablation_retrieval --groups base exp2_rerank   # 只跑指定组
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from test.eval_metrics import (
+from test.eval_generation import (
     build_stats,
     load_jsonl,
     normalize,

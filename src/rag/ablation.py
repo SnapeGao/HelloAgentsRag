@@ -214,7 +214,7 @@ class AblationConfig:
 
     # MQE 改写条数：LLM 把原 query 改写成 n 个不同角度的子查询
     # 实际召回路数 = 1（原 query）+ mqe_n；每多 1 就多一次 embedding 调用
-    mqe_n: int = 2
+    mqe_n: int = 3
 
     # 融合后保留条数：多路 RRF 融合出的大列表，只截前 fuse_k 条
     # 送进 rerank 的就是这 fuse_k 条 —— 必须 ≥ max(ks ∪ {k})
@@ -230,9 +230,24 @@ PRESETS: list[AblationConfig] = [
     AblationConfig("base"),
     AblationConfig("exp1_bm25", use_bm25=True, use_rrf=True),
     AblationConfig("exp2_rerank", use_bm25=True, use_rrf=True, use_rerank=True),
-    AblationConfig("exp3_mqe", use_bm25=True, use_rrf=True, use_rerank=True, use_mqe=True),
-    AblationConfig("exp4_hyde",use_bm25=True,use_rrf=True,use_rerank=True,use_hyde=True,),
-    AblationConfig("exp5_mqe_hyde",use_bm25=True,use_rrf=True,use_rerank=True,use_mqe=True,use_hyde=True,),
+    AblationConfig(
+        "exp3_mqe", use_bm25=True, use_rrf=True, use_rerank=True, use_mqe=True
+    ),
+    AblationConfig(
+        "exp4_hyde",
+        use_bm25=True,
+        use_rrf=True,
+        use_rerank=True,
+        use_hyde=True,
+    ),
+    AblationConfig(
+        "exp5_mqe_hyde",
+        use_bm25=True,
+        use_rrf=True,
+        use_rerank=True,
+        use_mqe=True,
+        use_hyde=True,
+    ),
 ]
 
 

@@ -193,7 +193,7 @@
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#1",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::前言#2",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#32",
-      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#31"
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第7章 基于LangChain实现RAG应用#0"
     ],
     "pre_rerank_ids": [],
     "answer": "",
@@ -220,12 +220,12 @@
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第3章 文本召回模型#0",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第3章 文本召回模型#21",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第3章 文本召回模型#2",
-      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#1",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第3章 文本召回模型#1",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#1",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第3章 文本召回模型#23",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第6章 RAG系统训练#12",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第7章 基于LangChain实现RAG应用#7",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#32",
-      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第6章 RAG系统训练#12",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#45"
     ],
     "pre_rerank_ids": [],
@@ -322,8 +322,8 @@
       "docs/chapter15/第十五章 构建赛博小镇.md#37",
       "docs/chapter15/第十五章 构建赛博小镇.md#36",
       "docs/chapter15/第十五章 构建赛博小镇.md#32",
-      "docs/chapter15/第十五章 构建赛博小镇.md#38",
       "docs/chapter15/第十五章 构建赛博小镇.md#35",
+      "docs/chapter15/第十五章 构建赛博小镇.md#38",
       "docs/chapter15/第十五章 构建赛博小镇.md#33",
       "docs/chapter15/第十五章 构建赛博小镇.md#34",
       "docs/chapter15/第十五章 构建赛博小镇.md#10",
@@ -589,11 +589,11 @@
       "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::2.1 大模型核心技术：引领人工智能新时代#0",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::11.1 通义大模型初探#0",
       "resource/CNbook_data/AI Agent开发与应用：基于大模型的智能体构建.epub::第1章 何为智能体#9",
+      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.1 大语言模型与ChatGPT#0",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::附录 国内主要的大模型#0",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::附录 国内主要的大模型#2",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::附录 国内主要的大模型#4",
-      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::附录 国内主要的大模型#6",
-      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::附录 国内主要的大模型#8"
+      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::附录 国内主要的大模型#6"
     ],
     "pre_rerank_ids": [],
     "answer": "",
@@ -625,8 +625,8 @@
       "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::3.1 算力基础设施#12",
       "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::3.2 数据基础设施#0",
       "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::3.1 算力基础设施#15",
-      "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::前言#4",
-      "docs/chapter5/第五章 基于低代码平台的智能体搭建.md#106"
+      "docs/chapter5/第五章 基于低代码平台的智能体搭建.md#106",
+      "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::前言#4"
     ],
     "pre_rerank_ids": [],
     "answer": "",
@@ -655,8 +655,8 @@
       "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::第4章 基座模型：硅基智能的涌现与应用探索#0",
       "docs/chapter1/第一章 初识智能体.md#0",
       "resource/CNbook_data/大模型应用开发：动手做AI Agent.epub::未知#13",
-      "docs/chapter1/第一章 初识智能体.md#1",
       "docs/chapter2/第二章 智能体发展史.md#1",
+      "docs/chapter1/第一章 初识智能体.md#1",
       "docs/chapter1/第一章 初识智能体.md#2",
       "resource/CNbook_data/大模型应用开发：动手做AI Agent.epub::未知#819",
       "resource/CNbook_data/AI Agent开发与应用：基于大模型的智能体构建.epub::第1部分 初窥智能体#0"
@@ -692,7 +692,7 @@
       "resource/CNbook_data/大模型应用开发：动手做AI Agent.epub::未知#639",
       "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::1.5 AI 3.0：大模型引领的认知智能崛起#4",
       "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::4.1 基座模型的智能涌现#8",
-      "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::4.1 基座模型的智能涌现#2"
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#15"
     ],
     "pre_rerank_ids": [],
     "answer": "",
@@ -883,16 +883,16 @@
     "note": "",
     "group": "base",
     "top_ids": [
-      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.4 提示词万能公式#0",
       "resource/CNbook_data/大模型应用开发极简入门：基于 GPT-4 和 ChatGPT.epub::版权信息#227",
+      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.4 提示词万能公式#0",
       "resource/CNbook_data/大模型应用开发极简入门：基于 GPT-4 和 ChatGPT.epub::版权信息#228",
       "docs/chapter3/第三章 大语言模型基础.md#52",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.4 提示词万能公式#1",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.4 提示词万能公式#2",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::第1章 AI提示工程概述#1",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::6.4 建立模型提示词#0",
-      "docs/chapter3/第三章 大语言模型基础.md#45",
-      "resource/CNbook_data/大模型应用开发极简入门：基于 GPT-4 和 ChatGPT.epub::版权信息#264"
+      "resource/CNbook_data/大模型应用开发极简入门：基于 GPT-4 和 ChatGPT.epub::版权信息#264",
+      "docs/chapter3/第三章 大语言模型基础.md#45"
     ],
     "pre_rerank_ids": [],
     "answer": "",
@@ -1062,9 +1062,9 @@
       "resource/CNbook_data/大模型应用开发极简入门：基于 GPT-4 和 ChatGPT.epub::版权信息#63",
       "resource/CNbook_data/大模型应用开发极简入门：基于 GPT-4 和 ChatGPT.epub::版权信息#37",
       "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::前言#1",
-      "resource/CNbook_data/大模型应用开发极简入门：基于 GPT-4 和 ChatGPT.epub::版权信息#2",
-      "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::1.5 AI 3.0：大模型引领的认知智能崛起#8",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.1 大语言模型与ChatGPT#0",
+      "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::1.5 AI 3.0：大模型引领的认知智能崛起#8",
+      "resource/CNbook_data/大模型应用开发极简入门：基于 GPT-4 和 ChatGPT.epub::版权信息#2",
       "resource/CNbook_data/大模型应用开发：动手做AI Agent.epub::未知#171"
     ],
     "pre_rerank_ids": [],
@@ -1146,14 +1146,14 @@
     "top_ids": [
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.2 提示工程的定义与构成要素#1",
       "docs/chapter2/第二章 智能体发展史.md#45",
-      "docs/chapter9/第九章 上下文工程.md#3",
       "resource/CNbook_data/AI Agent开发与应用：基于大模型的智能体构建.epub::第1章 何为智能体#10",
+      "docs/chapter9/第九章 上下文工程.md#3",
       "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::4.1 基座模型的智能涌现#19",
       "docs/chapter9/第九章 上下文工程.md#6",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.4 提示词万能公式#0",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::前言#1",
       "docs/chapter3/第三章 大语言模型基础.md#45",
-      "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::4.1 基座模型的智能涌现#14"
+      "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::2.2 大模型技术进化路线：迈向通用人工智能#9"
     ],
     "pre_rerank_ids": [],
     "answer": "",
@@ -1442,7 +1442,7 @@
       "resource/CNbook_data/AI Agent开发与应用：基于大模型的智能体构建.epub::第2章 大模型驱动的Agent技术框架#20",
       "docs/chapter12/第十二章 智能体性能评估.md#73",
       "resource/CNbook_data/大模型应用开发：动手做AI Agent.epub::未知#233",
-      "resource/CNbook_data/一本书读懂大模型：技术创新、商业应用与产业变革.epub::6.2 大模型商业模式#7"
+      "resource/CNbook_data/大模型应用开发：动手做AI Agent.epub::未知#563"
     ],
     "pre_rerank_ids": [],
     "answer": "",
@@ -1498,8 +1498,8 @@
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::Table of Contents#1",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::前言#2",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::7.1 编程辅助提示词#0",
-      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.2 提示工程的定义与构成要素#0",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::前言#1",
+      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.2 提示工程的定义与构成要素#0",
       "resource/CNbook_data/大模型应用开发极简入门：基于 GPT-4 和 ChatGPT.epub::版权信息#21"
     ],
     "pre_rerank_ids": [],
@@ -1626,9 +1626,9 @@
       "docs/chapter1/第一章 初识智能体.md#7",
       "resource/CNbook_data/AI Agent开发与应用：基于大模型的智能体构建.epub::第1章 何为智能体#14",
       "docs/chapter1/第一章 初识智能体.md#50",
+      "resource/CNbook_data/AI Agent开发与应用：基于大模型的智能体构建.epub::第1章 何为智能体#13",
       "resource/CNbook_data/AI Agent开发与应用：基于大模型的智能体构建.epub::第5章 快速上手智能体开发#0",
-      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::11.2 通义家族成员大集结#8",
-      "resource/CNbook_data/AI Agent开发与应用：基于大模型的智能体构建.epub::第1章 何为智能体#13"
+      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::11.2 通义家族成员大集结#8"
     ],
     "pre_rerank_ids": [],
     "answer": "",
@@ -1704,13 +1704,13 @@
       "docs/chapter8/第八章 记忆与检索.md#26",
       "resource/CNbook_data/AI Agent开发与应用：基于大模型的智能体构建.epub::第1章 何为智能体#0",
       "docs/chapter8/第八章 记忆与检索.md#25",
-      "docs/chapter4/第四章 智能体经典范式构建.md#64",
       "docs/chapter8/第八章 记忆与检索.md#2",
+      "docs/chapter4/第四章 智能体经典范式构建.md#64",
       "resource/CNbook_data/AI Agent开发与应用：基于大模型的智能体构建.epub::第1章 何为智能体#14",
-      "docs/chapter1/第一章 初识智能体.md#0",
       "docs/chapter8/第八章 记忆与检索.md#1",
-      "docs/chapter8/第八章 记忆与检索.md#9",
-      "docs/chapter8/第八章 记忆与检索.md#33"
+      "docs/chapter1/第一章 初识智能体.md#0",
+      "docs/chapter8/第八章 记忆与检索.md#33",
+      "docs/chapter8/第八章 记忆与检索.md#9"
     ],
     "pre_rerank_ids": [],
     "answer": "",
@@ -1821,8 +1821,8 @@
     "group": "base",
     "top_ids": [
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#5",
-      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#6",
       "resource/CNbook_data/大模型应用开发：动手做AI Agent.epub::未知#636",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#6",
       "resource/CNbook_data/大模型应用开发：动手做AI Agent.epub::未知#635",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#16",
       "resource/CNbook_data/大模型应用开发：动手做AI Agent.epub::未知#191",
@@ -1904,14 +1904,14 @@
     "top_ids": [
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#17",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#0",
-      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第8章 RAG系统构建与微调实战#0",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第5章 RAG范式演变#18",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第8章 RAG系统构建与微调实战#0",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第二部分 原理#1",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#1",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第6章 RAG系统训练#0",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第5章 RAG范式演变#8",
-      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#1",
-      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::前言#3"
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::前言#3",
+      "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第1章 RAG与大模型应用#1"
     ],
     "pre_rerank_ids": [],
     "answer": "",
@@ -1988,12 +1988,12 @@
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::7.3 软件开发提示词的更多技巧#0",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.5 高效使用提示词的技巧#0",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::第7章 程序设计提示词#1",
-      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.4 提示词万能公式#2",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.4 提示词万能公式#1",
+      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.4 提示词万能公式#2",
+      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::第8章 写作辅导提示词#0",
       "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::7.1 编程辅助提示词#0",
       "resource/CNbook_data/大模型RAG实战：RAG原理、应用与系统构建.epub::第4章 RAG核心技术与优化方法#2",
-      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::1.3 提示词的类型#0",
-      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::第8章 写作辅导提示词#0"
+      "resource/CNbook_data/AI提示工程必知必会：揭秘特定场景下的提示词设计艺术.epub::第9章 AI绘画提示词#0"
     ],
     "pre_rerank_ids": [],
     "answer": "",
@@ -2074,8 +2074,8 @@
       "resource/CNbook_data/大模型应用开发：动手做AI Agent.epub::未知#45",
       "docs/chapter2/第二章 智能体发展史.md#48",
       "docs/chapter12/第十二章 智能体性能评估.md#3",
-      "docs/chapter10/第十章 智能体通信协议.md#17",
-      "docs/chapter4/第四章 智能体经典范式构建.md#15"
+      "docs/chapter4/第四章 智能体经典范式构建.md#15",
+      "resource/CNbook_data/大模型应用开发：动手做AI Agent.epub::未知#471"
     ],
     "pre_rerank_ids": [],
     "answer": "",

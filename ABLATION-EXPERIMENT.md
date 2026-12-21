@@ -29,7 +29,7 @@
 | rerank   | `_rerank(query, docs, top_n)`（:86）独立函数                      |   ✓  | 复用，补 `pre_rerank_ids` 元数据          |
 | **MQE**  | `_retrieve_multi`（:146）把向量+BM25+RRF+rerank **写死**在函数里       |   ✗  | **必须重写**：只抽出"查询改写"，召回交给统一编排        |
 | **HyDE** | 不存在                                                         |   ✗  | **新建**：LLM 生成假想文档 → 向量化 → 作为额外一路召回 |
-| 评测入口     | `cmd_run` 写死 `from src.rag.retriever import retriever`      |   ✗  | **新建独立 runner**，不碰 eval_metrics.py |
+| 评测入口     | `cmd_run` 写死 `from src.rag.retriever import retriever`      |   ✗  | **新建独立 runner**，不碰 eval_generation.py |
 
 结论：需要新建 2 个文件；其余 4 个模块把现有逻辑搬成"独立函数 + 独立参数"即可。
 
@@ -343,19 +343,19 @@ if __name__ == "__main__":
     print([d.metadata["id"] for d in ret.invoke("校准策略")][:4])
 ```
 
-### 文件Y：`test/run_ablation.py`（独立 runner）
+### 文件Y：`test/run_ablation_retrieval.py`（独立 runner）
 
 ```python
 """批量跑 5 组消融 → 每组一个结果 JSON → 逐组报告 + 与 base 对比。
 
-设计：不调用 eval_metrics.cmd_run（它把 retriever 和 graph 写死了），
+设计：不调用 eval_generation.cmd_run（它把 retriever 和 graph 写死了），
 只复用其中的 normalize / to_external / build_stats / print_report / print_compare，
 从而做到"评测逻辑不改、retriever 可换"。
 
 用法（项目根目录执行）：
-    python -m test.run_ablation
-    python -m test.run_ablation --ks 1,3,4 --k 4
-    python -m test.run_ablation --groups base exp2_rerank      # 只跑指定组
+    python -m test.run_ablation_retrieval
+    python -m test.run_ablation_retrieval --ks 1,3,4 --k 4
+    python -m test.run_ablation_retrieval --groups base exp2_rerank      # 只跑指定组
 """
 from __future__ import annotations
 
@@ -367,8 +367,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-# 只导入纯函数；eval_metrics 的 import 阶段不加载 langchain/faiss，安全。
-from test.eval_metrics import (
+# 只导入纯函数；eval_generation 的 import 阶段不加载 langchain/faiss，安全。
+from test.eval_generation import (
     build_stats,
     load_jsonl,
     normalize,
@@ -467,14 +467,14 @@ pip install -r requirements.txt
 python -c "from src.rag.ablation import PRESETS, AblationRetriever; print(AblationRetriever(PRESETS[0]).invoke('校准')[:1])"
 
 # 3) 跑全量 5 组（结果写入 test/ablation/base.json ... exp4_hyde.json）
-python -m test.run_ablation --ks 1,3,4 --k 4
+python -m test.run_ablation_retrieval --ks 1,3,4 --k 4
 
 # 4) 也可单跑 / 补跑某组
-python -m test.run_ablation --groups base exp2_rerank
+python -m test.run_ablation_retrieval --groups base exp2_rerank
 
 # 5) 用既有 report 单独看某组、或做 A/B 对比（复用同一套口径）
-python -m test.eval_metrics report --result test/ablation/exp2_rerank.json --ks 1,3,4
-python -m test.eval_metrics report --result test/ablation/exp2_rerank.json \
+python -m test.eval_generation report --result test/ablation/exp2_rerank.json --ks 1,3,4
+python -m test.eval_generation report --result test/ablation/exp2_rerank.json \
     --compare test/ablation/base.json --ks 1,3,4
 ```
 

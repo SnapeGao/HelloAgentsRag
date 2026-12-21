@@ -11,18 +11,18 @@
 
 用法（项目根目录执行）：
   # A. 跑评测（计费），分别导出基线组与实验组
-  python -m test.eval_metrics run --evalset test/eval_set_v2.json \
+  python -m test.eval_generation run --evalset test/eval_set_v2.json \
       --out test/result_baseline.json --group baseline
-  python -m test.eval_metrics run --evalset test/eval_set_v2.json \
+  python -m test.eval_generation run --evalset test/eval_set_v2.json \
       --out test/result_experiment.json --group experiment
 
   # B. 出报告（零成本），可多 k、可对比
-  python -m test.eval_metrics report --result test/result_experiment.json --ks 1,3,4
-  python -m test.eval_metrics report --result test/result_experiment.json \
+  python -m test.eval_generation report --result test/result_experiment.json --ks 1,3,4
+  python -m test.eval_generation report --result test/result_experiment.json \
       --compare test/result_baseline.json --ks 1,3,4
 
   # C. 只跑检索侧（不调用 graph / judge，省钱，适合先验证 GT 标注质量）
-  python -m test.eval_metrics run --evalset test/eval_set_v2.json \
+  python -m test.eval_generation run --evalset test/eval_set_v2.json \
       --out test/result_retrieval_only.json --group baseline --retrieval-only
 
 评测集格式（JSON 数组，每个元素是一个 JSON 对象）——字段严格遵循标注规范：
@@ -53,12 +53,15 @@ import pickle
 import re
 import statistics
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 TYPES = ("single_source", "multi_source", "no_answer")
+# 注意：键是 normalize() 之后的内部名，不是评测集里的原始值。
+# 评测集 query_type: single/cross/no_answer —— single→single_source、
+# cross→multi_source 在 normalize 的 type_alias 里完成，no_answer 原样保留。
 TYPE_CN = {
     "single_source": "单源组",
     "multi_source": "跨文档多源组",
@@ -224,7 +227,7 @@ def mean_or_none(values: list[float]):
     return sum(values) / len(values) if values else None
 
 
-def fmt(v, digits: int = 2) -> str:
+def fmt(v, digits: int = 3) -> str:
     return "  N/A" if v is None else f"{v:.{digits}f}"
 
 
@@ -494,7 +497,7 @@ def print_report(stats: dict, ks: list[int], k: int, title: str) -> None:
             f"→ 重排后={fmt(d['noise_after'])}  降噪={fmt(d['denoise_delta'])}"
         )
     else:
-        print(f"  无 pre_rerank_ids 字段，跳过（需重排模块把重排前 id 写入结果）")
+        print("  无 pre_rerank_ids 字段，跳过（需重排模块把重排前 id 写入结果）")
 
 
 def print_compare(base: dict, exp: dict, ks: list[int], k: int) -> None:
@@ -636,8 +639,8 @@ def cmd_run(args) -> None:
     import os
 
     os.chdir(PROJECT_ROOT)
-    from src.rag.retriever import retriever
-    from src.graphs import graph
+    from src.graphs.rag import build_graph
+    from src.rag.ablation import AblationRetriever, PRESETS
     from src.core.llm import build_chat_model
     from langchain_core.runnables import RunnableConfig
 
@@ -648,15 +651,18 @@ def cmd_run(args) -> None:
     from collections import Counter
 
     print("评测集分组:", dict(Counter(x["type"] for x in evalset)))
+    ret = AblationRetriever(PRESETS[4] if args.retriever == "exp4" else PRESETS[2])
 
     llm = None if args.retrieval_only else build_chat_model()
     max_k = max(args.ks + [args.k])
     results = []
+    # 图只建一次；retrieval-only 模式不生成，连建都省掉。
+    graph = None if args.retrieval_only else build_graph(retriever=ret)
 
     for i, x in enumerate(evalset):
         q = x["query"]
         # 一次取 top-N，report 时按 k 切片；避免每个 k 都重跑 rerank（计费翻数倍）。
-        ranked = retriever.invoke_ranked(q, top_n=max_k)
+        ranked = ret.invoke_ranked(q, top_n=max_k)
         rec = dict(x)
         rec["group"] = args.group
         rec["top_ids"] = [d.metadata["id"] for d in ranked]
@@ -758,10 +764,19 @@ def main() -> None:
     pr.add_argument("--group", default="baseline", help="组名：baseline / experiment")
     pr.add_argument("--ks", default="1,3,4", help="要覆盖的 k，逗号分隔")
     pr.add_argument(
-        "--k", type=int, default=4, help="线上口径 k（默认 4，与 retriever 一致）"
+        "--k",
+        type=int,
+        default=4,
+        help="降噪率切片口径 k（线上 _rerank 实际返回 3 条，需模拟线上时显式传 3）",
     )
     pr.add_argument(
         "--retrieval-only", action="store_true", help="只跑检索，不调 graph/judge"
+    )
+    pr.add_argument(
+        "--retriever",
+        choices=["exp2", "exp4"],
+        default="exp2",
+        help="评估哪套消融配置：exp2=向量+BM25+RRF+rerank（基线），exp4=再加 HyDE",
     )
 
     pf = sub.add_parser("find", help="按关键词扫 V2 库原文定位 gold（零依赖、零 API）")
@@ -770,8 +785,8 @@ def main() -> None:
     pf.add_argument(
         "--source", default=None, help="只看 source 含此子串的块，如 CNbook_data"
     )
-    pf.add_argument("--limit", type=int, default=40, help="最多显示几块（默认 20）")
-    pf.add_argument("--chars", type=int, default=800, help="每块摘要字数（默认 500）")
+    pf.add_argument("--limit", type=int, default=40, help="最多显示几块（默认 40）")
+    pf.add_argument("--chars", type=int, default=800, help="每块摘要字数（默认 800）")
     pf.add_argument("--regex", action="store_true", help="把关键词当正则表达式")
     pf.add_argument(
         "--heading",
@@ -783,7 +798,7 @@ def main() -> None:
     pt.add_argument("--result", required=True, help="结果 JSON 路径（兼容 jsonl）")
     pt.add_argument("--compare", default=None, help="对照组结果 JSON（基线）")
     pt.add_argument("--ks", default="1,3,4", help="报表覆盖的 k")
-    pt.add_argument("--k", type=int, default=4, help="线上口径 k")
+    pt.add_argument("--k", type=int, default=4, help="降噪率切片口径 k")
     pt.add_argument(
         "--stability",
         action="append",
@@ -811,11 +826,7 @@ def main() -> None:
         return
     print(
         f"载入 {len(items)} 条结果，分组：",
-        dict(
-            (lambda c: {t: c[t] for t in TYPES if c[t]})(
-                __import__("collections").Counter(x["type"] for x in items)
-            )
-        ),
+        {t: c[t] for t in TYPES if (c := Counter(x["type"] for x in items))[t]},
     )
 
     stats = build_stats(items, ks, args.k)
