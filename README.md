@@ -1,6 +1,6 @@
 # HelloAgents-RAG
 
-基于 HelloAgents 教程 + 7 本中文电子书构建的本地知识库问答系统。终端交互，ReAct 自主检索 + 人工审批 + 流式输出，带一套可量化的检索评估体系。
+基于 HelloAgents 教程 + 7 本中文电子书构建的本地知识库问答系统。终端交互，ReAct 自主检索 + 人工审批 + 流式输出，带一套可量化的评估体系：61 题分组测试集 + 六组检索消融矩阵（base → BM25 → rerank → MQE → HyDE）。
 
 ## 技术栈
 
@@ -9,12 +9,12 @@
 | 流程编排 | LangGraph（StateGraph / 条件边 / 循环 / interrupt / checkpointer） |
 | 大模型 | DeepSeek（ModelScope 兼容接口，ChatOpenAI 封装） |
 | Embedding | 阿里云百炼 DashScope（OpenAI 兼容接口） |
-| 向量库 | FAISS（本地索引） |
+| 向量库 | FAISS（本地索引，V2 库 5032 块，标题两级切分 800/80） |
 | 检索 | 向量召回 + BM25（rank_bm25 + jieba）→ RRF 融合 → qwen3-rerank 精排 |
-| 查询增强 | 固定 RAG 图查询路由（rag/chat）+ MQE 多查询扩展（`USE_MQE=1` 开关） |
+| 查询增强 | 查询路由（rag/chat）+ MQE / HyDE（消融模块 `src/rag/ablation.py`；线上推荐关 MQE） |
 | 记忆 | SqliteSaver + thread_id 多轮持久化；另有工作/情景/语义三层记忆系统 |
-| 工程封装 | `HelloAgentsRAG` 门面统一三种模式（rag / react / supervisor） |
-| 评估 | 自建 55 题集（50 有答案 + 5 无答案）+ 多 gold Hit@k / Recall@k + 拒答率 + LLM-as-Judge 忠实度 |
+| 工程封装 | `HelloAgentsRAG` 门面统一三种模式（rag / react / supervisor）；`build_graph(retriever=)` 支持注入消融配置检索器 |
+| 评估 | 61 题分组集（单源 22 / 多源 29 / 无答案 10）+ Hit@k / 严格 Recall / 宽松 Hit / 自定义 Hit / Precision + 降噪率 + LLM-as-Judge（逐 fact Correctness / 忠实度 / 拒答）+ 六组消融 |
 
 ## 环境准备
 
@@ -51,11 +51,13 @@ HelloAgentsRag/
 │   ├── graphs/
 │   │   ├── __init__.py
 │   │   ├── rag.py                    # 固定 RAG 图：route → rewrite → retrieve → generate
+│   │   │                             #   build_graph(retriever=None)：评测时可注入消融配置检索器
 │   │   ├── react.py                  # ReAct 图：agent ⇄ tools + interrupt 审批
 │   │   └── supervisor.py             # Supervisor 图：多 Agent 派活
 │   ├── rag/
-│   │   ├── ingest.py                 # 建库：md/epub → 切块 → 清洗 → 向量化 → FAISS
-│   │   └── retriever.py              # 检索：向量+BM25 → RRF → rerank；含 MQE / 查询改写
+│   │   ├── ingest.py                 # 建库 V2：md/epub → 标题两级切分 → 清洗 → 向量化 → FAISS
+│   │   ├── retriever.py              # 线上检索：向量+BM25 → RRF → rerank；含 MQE / 查询改写
+│   │   └── ablation.py               # 消融检索器：六模块独立开关 + 六组 PRESETS + 冒烟入口
 │   ├── tools/
 │   │   └── knowledge.py              # search_knowledge 工具，ReAct 与 Supervisor 共用
 │   ├── memory/                       # 三层记忆系统（下方单列）
@@ -69,34 +71,33 @@ HelloAgentsRag/
 │   │   └── tool.py                   # memory_tool：@tool 注册给 LangGraph agent
 │   └── examples/
 │       └── step3.py                  # 第3步学习对照（最小检索链，非主线）
-├── test/
+├── test/                             # 评估体系（手册见 test/README.md）
 │   ├── __init__.py
-│   ├── t01.py                        # 评估：Hit@k / Recall@k / 拒答率 / 忠实度 / --find
+│   ├── eval_generation.py            # 生成侧评估 + 指标工具箱：find / run / report 三子命令
+│   ├── run_ablation_retrieval.py     # 检索消融 runner：6 组配置批量跑 + 逐组对比
+│   ├── eval_set_v2.json              # V2 评估集：61 题（单源 22 / 多源 29 / 无答案 10），GT 全填实
+│   ├── result_ablation.json/         # 六组消融结果（base + exp1~exp5，同口径）
+│   ├── eval_set.json(.bak/.bak2)     # V1 评估集 55 题（历史）
+│   ├── t01.py                        # 旧版评估脚本（历史参考，已被 eval_generation 取代）
 │   ├── t02.py                        # ReAct 路由观察（updates 模式）
 │   ├── inspect_chunks.py             # 零成本抽查切块原文
-│   ├── eval_set.json                 # 55 题评估集（50 有答案 + 5 无答案）
-│   ├── eval_set.json.bak             # 评估集备份（迁移前）
-│   └── eval_set.json.bak2            # 评估集备份（gold 修正前）
+│   └── README.md                     # test 目录手册：命令 + 消融结果与分析
 ├── resource/                         # 语料源（忽略）
 │   ├── hello-agents-main/            # 教程 md / py
 │   └── CNbook_data/                  # 7 本中文 epub
-├── faiss_index/                      # 向量库产物 index.faiss + index.pkl（忽略）
+├── faiss_index/                      # 旧向量库产物（忽略）
+├── faiss_index_v2/                   # V2 向量库产物 index.faiss + index.pkl（忽略，可重建）
 ├── checkpoints/                      # SqliteSaver 对话检查点（忽略）
-│   ├── checkpoints.db                # 固定 RAG 图
-│   ├── checkpoints_react.db          # ReAct 图（配套 -wal / -shm）
-│   └── checkpoints_supervisor.db     # Supervisor 图
 ├── memory_data/                      # 记忆系统 chromadb 默认落盘（忽略）
-│   └── chroma/chroma.sqlite3
-├── memory_data.chroma/               # 早期 chromadb 落盘目录（忽略）
-├── .memory_data/                     # 记忆系统 SQLite：事件表 + 关系图（*.db 规则忽略）
-│   ├── memory.db                     # 情景记忆事件表
-│   └── graph.db                      # 语义记忆关系图
+├── .memory_data/                     # 记忆系统 SQLite：事件表 + 关系图（忽略）
 ├── .env                              # 真实密钥（忽略，不提交）
 ├── .env.example                      # 环境变量模板（占位符，可提交）
 ├── .gitignore
 ├── .vscode/settings.json             # 编辑器配置（conda 环境 / 自动保存）
 ├── requirements.txt                  # 固定版本依赖清单
-├── TEST-RESULTS.md                   # 评估结果与踩坑记录
+├── ABLATION-EXPERIMENT.md            # 消融实验方案与代码说明
+├── CHUNKING-V2.md                    # V2 标题切分方案手册
+├── TEST-RESULTS.md                   # V1 评估结果与踩坑记录
 ├── RAG-FLOW.md                       # RAG 全链路函数、输入输出、LLM 调用点
 ├── ARCHITECTURE-COMPARISON.md        # 教学框架 vs 工程框架对照
 ├── PROMPT-ENGINEERING.md             # 提示词工程规划
@@ -124,9 +125,8 @@ HelloAgentsRag/
 ### 1. 建库（数据变化时才跑，会计费）
 
 ```bash
-python -m src.rag.ingest           # 只重建教程库
-python -m src.rag.ingest --books   # 增量加中文书到现有库（省钱，重复跑会重复追加）
-python -m src.rag.ingest --all     # 全量重建：教程 + 中文书合并（剔除空壳块、清洗拆字空格）
+python -m src.rag.ingest --all --db faiss_index_v2   # 全量重建 V2 库（标题切分 800/80，约 5032 块）
+python -m src.rag.ingest --all                       # 旧参数重建主库 faiss_index（历史对照）
 ```
 
 ### 2. 终端对话
@@ -151,65 +151,79 @@ agent.new_session("user-002")            # 换 thread_id，历史隔离
 
 门面遇人工审批会抛 `RuntimeError`（它不替你批准）；需要 HITL 时用 `src.cli` 入口。
 
-### 3. 评估
+### 3. 检索消融实验（六组矩阵）
 
 ```bash
-python -m test.t01                       # 多 gold Hit@4 + 拒答率（约 50 次 rerank）
-python -m test.t01 --multi-k             # k=1/3/5/10 曲线；主口径 Hit@3 看这里
-python -m test.t01 --faithfulness        # 追加忠实度（约 150 次 LLM 调用，最烧余额）
-python -m test.t01 --find "关键词"        # 全库扫描定位答案块 id（零成本）
-python -m test.t01 --bootstrap           # 换题后才跑：重建候选集供人工标 gold
+python -m test.run_ablation_retrieval                          # 全部 6 组
+python -m test.run_ablation_retrieval --groups base exp2_rerank exp4_hyde   # 只跑指定组
+python -m test.run_ablation_retrieval --ks 3,5,7,10 --k 5      # 默认即此口径
 ```
 
-**可选开关**：`USE_MQE=1 python -m test.t01 --multi-k` 打开 MQE 多查询扩展，与默认跑法 A/B（判据：Hit@3 不降、Recall@10 升才留）。
+每组 = 一种模块开关组合（base / +BM25 / +rerank / +MQE / +HyDE / 全开），只做检索不生成答案，输出到 `test/result_ablation.json/`，自带逐组报告与 base 对比。MQE/HyDE 组每题多调 LLM（改写 / 假设文档）与 embedding。
 
-**成本提示**：每次 `retriever.invoke()` 会额外调一次百炼 rerank，评估 50 题约 50 次；`--faithfulness` 再加约 150 次 ModelScope LLM 调用。跑之前确认两个平台余额。
-
-### 4. 诊断脚本
+### 4. 生成侧评估（端到端，计费高）
 
 ```bash
-python -m test.inspect_chunks --stats    # 切块字数分布（零成本）
-python -m test.inspect_chunks -n 5       # 随机抽查切块原文（零成本）
-python -m test.t02                       # 看 ReAct 每步节点更新，验证路由
+# 跑生成 + 3 个 judge（graph 生成答案 + 忠实度/逐fact正确性/拒答判定）
+python -m test.eval_generation run --evalset test/eval_set_v2.json \
+    --out test/result_gen_exp2.json --retriever exp2 --ks 3,5,7,10 --k 5
+python -m test.eval_generation run --evalset test/eval_set_v2.json \
+    --out test/result_gen_exp4.json --retriever exp4 --ks 3,5,7,10 --k 5
+
+# 报表 + 对比（零成本，可反复跑）
+python -m test.eval_generation report --result test/result_gen_exp4.json \
+    --compare test/result_gen_exp2.json --ks 3,5,7,10 --k 5
 ```
-## 测试
-### 基线 base 向量召回返回结果
-实验1 base+BM25
-实验2 base+BM25+rerank
-实验3 base+BM25+rerank+MQE
-实验4 base+BM25+rerank+MQE+HyDE
-## 当前结果
 
-主口径采用多 gold **Hit Rate@3**（k=1/3/5/10 是 IR 标准档位）：
+`--retriever` 选择消融配置（exp2 = 向量+BM25+RRF+rerank 基线；exp4 = 再加 HyDE，消融推荐配置），指标检索与生成检索走同一套检索器，保证评估口径唯一。`--retrieval-only` 只跑检索不调 LLM。
 
-| 指标 | 达标线 | 结果 |
-|---|---|---|
-| Hit Rate@3 | ≥ 0.9 | **0.94（47/50）** |
-| faithfulness | ≥ 0.8 | **0.92** |
-| 拒答率（5 道无答案题） | — | 5/5（关键词启发式，待换 judge LLM） |
+**成本提示**：`run` 每题 1 次 graph 生成 + 约 2~3 次 judge 调用，61 题约 200+ 次 LLM 调用；跑之前确认 ModelScope / 百炼余额。
 
-| k | Hit@k | Recall@k |
-|---|---|---|
-| 1 | 0.58 | 0.20 |
-| 3 | **0.94** | 0.41 |
-| 5 | 0.96 | 0.45 |
-| 10 | 0.98 | 0.54 |
+### 5. 辅助工具（零成本）
 
-**Recall 低不是检索差**：每题平均 3.14 个 gold、48/50 题的 gold 是连续切块，候选池上限 10 装不下整组 gold；它反映的是评估口径（覆盖完整度），不宜单独写进简历。详见 `TEST-RESULTS.md`。
+```bash
+python -m test.eval_generation find "文本切块" --heading   # 扫 V2 库定位 gold id（支持标题路径搜索）
+python -m test.inspect_chunks --stats                      # 切块字数分布
+python -m test.inspect_chunks -n 5                         # 随机抽查切块原文
+python -m test.t02                                         # 看 ReAct 每步节点更新，验证路由
+```
+
+## 消融实验结果
+
+评估口径：V2 库（800/80，5032 块）+ 61 题 + `ks=3,5,7,10` / `k=5`，六组同口径（完整数据与分析见 `test/README.md` 第八章）。
+
+| 组 | 配置 | 严格Recall@10 | 宽松Hit@10 | 自定义Hit@10 | 单源Hit@10 |
+|---|---|---|---|---|---|
+| base | 纯向量 | 0.425 | 0.724 | 0.483 | 0.818 |
+| exp1_bm25 | +BM25/RRF | 0.368 ↓ | 0.655 ↓ | 0.414 ↓ | 0.773 ↓ |
+| exp2_rerank | +rerank | 0.445 | 0.759 | 0.483 | 0.818 |
+| exp3_mqe | +MQE（4路） | 0.480 | **0.793** | 0.552 | 0.773 ↓ |
+| **exp4_hyde** | **+HyDE（推荐）** | **0.488** | **0.793** | **0.586** | **0.864** |
+| exp5_全开 | MQE+HyDE | 0.445 ↓ | 0.759 | 0.483 ↓ | 0.773 ↓ |
+
+五条结论：
+
+1. **BM25 单加为负增益**：RRF 融合把字面匹配块掺进前排，稀释语义命中；其价值在扩候选，代价由 rerank 偿还后转正（exp2 全面追平或超过 base）。
+2. **MQE（mqe_n=3）有真实多源增益**：严格 Recall@10 +0.034，但单源全线 −0.045、embedding 1→4 次/题。
+3. **HyDE 性价比最高**：exp4（无 MQE、每题 2 次 embedding）严格 Recall@10 = 0.488 ≥ exp3 的 0.480，单源 0.864 为六组最佳，全指标无回退。
+4. **全开反而退化（exp5 ≈ exp2）**：MQE 4 路 + HyDE 1 路共 9 路召回挤同一个 RRF 池，增益互相抵消——扩路类模块叠加存在稀释交互效应，每加一路都要重新验证全链路。
+5. **推荐线上配置 = exp4**：向量 + BM25(RRF) + rerank + HyDE，MQE 关闭。
+
+**V1 历史结果**（旧库 / 55 题，口径不同不可直接对比）：Hit@3=0.94、faithfulness=0.92、拒答 5/5，详见 `TEST-RESULTS.md`。
 
 ## 关键设计
 
 - **先编号再过滤**：切块时先编 `id`，再剔除空壳标题块、清洗 epub 拆字空格——只改 `page_content` 不改 id，gold 全程有效、无需重标。
 - **gold 全库独立标注**：标准答案从全库定位真正回答问题的正文块，不从检索结果里挑，避免「自己检索自己判断」的虚高。
-- **检索分层**：向量 + BM25 双路召回保证别漏，RRF 按排名融合（量纲无关），rerank 精排保证准；rerank 挂了自动降级回 RRF top-4。
+- **检索分层**：向量 + BM25 双路召回保证别漏，RRF 按排名融合（量纲无关），rerank 精排保证准；rerank 挂了自动降级回融合排序。
+- **评估与实现解耦**：`build_graph(retriever=None)` 支持注入消融配置检索器，指标检索与生成检索走同一套配置，评估口径唯一；消融 runner 不碰线上 `retriever.py`。
 - **查询路由**：固定 RAG 图先判 rag/chat，闲聊跳过检索直答；ReAct 图天然自带路由（模型自己决定调不调工具）。
-- **MQE 开关**：`USE_MQE=1` 打开多查询扩展，收口在 retriever 内部，评估脚本无需改动，便于单变量 A/B。
+- **消融驱动决策**：模块开关全部参数化（`AblationConfig`），上线哪个模块由实验数据决定，不拍脑袋——MQE 因稀释交互与成本被实验否决。
 - **人机回路**：工具执行前 `interrupt()` 暂停，用户批准才真正检索，拒绝则回一条拒绝消息给模型。
 - **门面封装**：`HelloAgentsRAG.ask()` 统一三种图的调用与 config；遇审批抛错，不替用户擅自批准。
-
 
 # 后记（自用）
 - 切分后去掉多余字符
 - 分块后的path的标题是否可以用于搜索召回
 - 设计权限控制
-- 多查询扩展（MQE）和假设文档嵌入（HyDE）
+- MQE / HyDE 消融已做（见 `test/README.md` 第八章）；下一步：生成侧 exp2 vs exp4 端到端对比，然后视结果决定是否把 HyDE 移植进线上 `retriever.py`
