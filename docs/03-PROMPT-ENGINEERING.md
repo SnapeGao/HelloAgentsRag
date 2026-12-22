@@ -62,7 +62,7 @@
 - **动作**：跑 `python -m test.eval_generation run --retriever exp2 --ks 3,5,7,10 --k 5` 与 `exp4` 同口径各一次，
   再 `report --compare` 出分组报表；基线数字记进本文档进度追踪。
 - **完成标志**：有一张写明日期和数字的基线表（检索侧基线已有：消融六组，见 `test/README.md` 第八章；
-  生成侧 exp2 vs exp4 端到端 run 待跑）。
+  生成侧 exp2 vs exp4 端到端 run 已完成，见 `test/README.md` 第九章）。
 - **成本**：生成侧 run 计费（graph 生成 + judge）。
 
 ### 阶段 1 — 把 prompt 变成可实验变量（零成本）
@@ -181,7 +181,7 @@ GENERATE_PROMPT = {
 
 ## 八、进度追踪（2026-12-22 更新）
 
-- [x] 阶段 0：检索侧基线已钉死（消融六组，`test/README.md` 第八章）；生成侧 exp2 vs exp4 run 待跑
+- [x] 阶段 0：检索侧基线已钉死（消融六组，`test/README.md` 第八章）；生成侧 exp2 vs exp4 已跑完（第九章）
 - [ ] 阶段 1：prompt 常量化 + 开关，迁移无损验证
 - [x] 阶段 2 的评估侧：拒答换 judge（还账 1）；P2 文案 A/B 待做
 - [ ] 阶段 3：rewrite 优化 + 补多轮样本 + top-1 闸门（还账 3）

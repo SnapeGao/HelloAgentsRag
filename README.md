@@ -19,7 +19,7 @@ python -m test.run_ablation_retrieval --ks 3,5,7,10 --k 5
 |---|---|---|
 | 六组检索指标（严格 Recall / 宽松 Hit / 自定义 Hit / Precision / 单源 Hit） | `test/result_ablation.json/*.json` | ① 零成本 |
 | 重排降噪率 | 同上（需结果里的 `pre_rerank_ids`） | ① 零成本 |
-| 生成侧 Correctness / Faithfulness / 拒答率 | **暂无数据**——消融只跑了检索侧 | 需先跑 ② 生成侧评测（见「运行」第 4 节） |
+| 生成侧 Correctness / Faithfulness / 拒答率 | `test/result_gen_exp2.json` / `result_gen_exp4.json` | ① 零成本（对比分析见 `test/README.md` 第九章） |
 | 评估集规模（61 题 / 22 / 29 / 10） | `test/eval_set_v2.json` | 直接读文件 |
 | 向量库块数 4856、切分 600/80 | `src/rag/ingest.py` + `faiss_index_v2/` | `python -m test.inspect_chunks --stats` |
 
@@ -243,4 +243,4 @@ python -m test.inspect_chunks -n 5                         # 随机抽查切块�
 - 切分后去掉多余字符
 - 分块后的 path（heading_path）是否可用于检索召回
 - 设计权限控制
-- MQE / HyDE 消融已做（见 `test/README.md` 第八章）；下一步：跑生成侧 exp2 vs exp4 端到端对比（`--retriever exp2/exp4`），视结果决定是否把线上 `PRESETS[2]` 换成 `PRESETS[4]`
+- MQE / HyDE 消融已做（见 `test/README.md` 第八章）；生成侧 exp2 vs exp4 端到端对比已跑完（第九章）：exp4 零回退、Faithfulness 1.000 / 幻觉率 0。**线上出于效率暂留 exp2**（零查询改写成本）；要切 exp4 改 `src/rag/retriever.py` 尾部 `PRESETS[2]` → `PRESETS[4]` 即可（代价：每题多 1 次 HyDE LLM 调用）

@@ -17,11 +17,18 @@
       --out test/result_experiment.json --group experiment
 
   # B. 出报告（零成本），可多 k、可对比
-  python -m test.eval_generation report --result test/result_experiment.json --ks 1,3,4
-  python -m test.eval_generation report --result test/result_experiment.json \
-      --compare test/result_baseline.json --ks 1,3,4
+    # 看单份生成侧结果（exp2 或 exp4 任选）
+    python -m test.eval_generation report --result test/result_gen_exp4.json --ks 3,5,7,10 --k 5
 
-  # C. 只跑检索侧（不调用 graph / judge，省钱，适合先验证 GT 标注质量）
+    # 两份对比（exp4 vs exp2，出 delta 列）
+    python -m test.eval_generation report --result test/result_gen_exp4.json \
+        --compare test/result_gen_exp2.json --ks 3,5,7,10 --k 5
+
+    # 检索消融的某一组（注意是目录里的单组文件）
+    python -m test.eval_generation report --result test/result_ablation.json/exp4_hyde.json --ks 3,5,7,10 --k 5
+
+
+  # C. 只跑检索侧（不调用 graph / judge，适合先验证 GT 标注质量）
   python -m test.eval_generation run --evalset test/eval_set_v2.json \
       --out test/result_retrieval_only.json --group baseline --retrieval-only
 
@@ -42,6 +49,52 @@
 结果文件 run 导出时也转回上面的对外字段，保证标注文件与结果文件字段一致。
 兼容历史字段：type、ground_truth_chunk_ids、is_answerable，
 以及脚本自身曾导出的内部键 gt / all_relevant，便于旧数据继续可读。
+
+生成侧实验数据：
+====================================================================
+分组指标报告  （共 61 条）
+====================================================================
+
+【检索侧】
+  单源组 (n=22)
+     Hit@3=0.773  Hit@5=0.864  Hit@7=0.909  Hit@10=0.909
+  跨文档多源组 (n=29)
+     严格Recall@3=0.307  严格Recall@5=0.411  严格Recall@7=0.457  严格Recall@10=0.477
+     宽松Hit@3=0.621  宽松Hit@5=0.690  宽松Hit@7=0.759  宽松Hit@10=0.759
+     自定义Hit@3=0.310  自定义Hit@5=0.414  自定义Hit@7=0.483  自定义Hit@10=0.552
+     Precision@3=0.287  Precision@5=0.221  Precision@7=0.172  Precision@10=0.128
+  无答案组 (n=10)
+     无 GT，不计算检索指标
+
+【生成侧】
+  单源组 (n=22)  Correctness=  N/A(n=0)  Faithfulness=1.000(n=22)  冲突样本不打分=0
+  跨文档多源组 (n=29)  Correctness=0.542(n=24)  Faithfulness=1.000(n=29)  冲突样本不打分=0
+  无答案组 (n=10)  拒答率=1.000  幻觉率=0.000  judge覆盖=10/10
+      judge/关键词一致率=1.000
+
+【业务专项：重排降噪】
+  可用样本=51  top5无关占比 重排前=0.816 → 重排后=0.788  降噪=0.027
+
+==============================================================================
+基线 vs 实验组对比（变量仅为召回/重排逻辑）
+==============================================================================
+分组          指标                          基线      实验        Δ
+------------------------------------------------------------------------------
+单源组         hit@3                    0.773   0.773    0.000
+单源组         hit@5                    0.864   0.864    0.000
+单源组         hit@7                    0.864   0.909   +0.045
+单源组         hit@10                   0.864   0.909   +0.045
+单源组         faithfulness             1.000   1.000    0.000
+跨文档多源组      strict_recall@5          0.388   0.411   +0.023
+跨文档多源组      custom_hit@5             0.379   0.414   +0.034
+跨文档多源组      precision@5              0.207   0.221   +0.014
+跨文档多源组      correctness              0.518   0.542   +0.024
+跨文档多源组      faithfulness             0.931   1.000   +0.069
+无答案组        hallucination_rate       0.100   0.000   -0.100
+------------------------------------------------------------------------------
+业务专项        top5无关占比                 0.796   0.788    0.008
+
+注：幻觉率 Δ<0 为改善；其余指标 Δ>0 为改善。
 """
 
 from __future__ import annotations
