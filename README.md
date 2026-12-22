@@ -9,7 +9,7 @@
 | 流程编排 | LangGraph（StateGraph / 条件边 / 循环 / interrupt / checkpointer） |
 | 大模型 | DeepSeek（ModelScope 兼容接口，ChatOpenAI 封装） |
 | Embedding | 阿里云百炼 DashScope（OpenAI 兼容接口） |
-| 向量库 | FAISS（本地索引，V2 库 5032 块，标题两级切分 800/80） |
+| 向量库 | FAISS（本地索引，V2 库 4856 块，标题两级切分 600/80） |
 | 检索 | 向量召回 + BM25（rank_bm25 + jieba）→ RRF 融合 → qwen3-rerank 精排 |
 | 查询增强 | 查询路由（rag/chat）+ MQE / HyDE（消融模块 `src/rag/ablation.py`；线上推荐关 MQE） |
 | 记忆 | SqliteSaver + thread_id 多轮持久化；另有工作/情景/语义三层记忆系统 |
@@ -85,8 +85,7 @@ HelloAgentsRag/
 ├── resource/                         # 语料源（忽略）
 │   ├── hello-agents-main/            # 教程 md / py
 │   └── CNbook_data/                  # 7 本中文 epub
-├── faiss_index/                      # 旧向量库产物（忽略）
-├── faiss_index_v2/                   # V2 向量库产物 index.faiss + index.pkl（忽略，可重建）
+├── faiss_index_v2/                   # 向量库产物 index.faiss + index.pkl（忽略，可重建）
 ├── checkpoints/                      # SqliteSaver 对话检查点（忽略）
 ├── memory_data/                      # 记忆系统 chromadb 默认落盘（忽略）
 ├── .memory_data/                     # 记忆系统 SQLite：事件表 + 关系图（忽略）
@@ -123,8 +122,8 @@ HelloAgentsRag/
 ### 1. 建库（数据变化时才跑，会计费）
 
 ```bash
-python -m src.rag.ingest --all --db faiss_index_v2   # 全量重建 V2 库（标题切分 800/80，约 5032 块）
-python -m src.rag.ingest --all                       # 旧参数重建主库 faiss_index（历史对照）
+python -m src.rag.ingest --all --db faiss_index_v2   # 全量重建 V2 库（标题切分 600/80，约 4856 块）
+python -m src.rag.ingest --all                       # 旧参数重建 faiss_index（历史对照，V1 库已删除、默认不用）
 ```
 
 ### 2. 终端对话
@@ -188,7 +187,7 @@ python -m test.t02                                         # 看 ReAct 每步节
 
 ## 消融实验结果
 
-评估口径：V2 库（800/80，5032 块）+ 61 题 + `ks=3,5,7,10` / `k=5`，六组同口径（完整数据与分析见 `test/README.md` 第八章）。
+评估口径：V2 库（600/80，4856 块）+ 61 题 + `ks=3,5,7,10` / `k=5`，六组同口径（完整数据与分析见 `test/README.md` 第八章）。
 
 | 组 | 配置 | 严格Recall@10 | 宽松Hit@10 | 自定义Hit@10 | 单源Hit@10 |
 |---|---|---|---|---|---|

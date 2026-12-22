@@ -77,7 +77,7 @@ query
     ranked = ret.invoke_ranked("ReAct的核心循环？", top_n=10)   # list[Document]
 
 坑：
-    1. 本模块用 faiss_index_v2（800/80 切分库），与 retriever.py 的旧库 faiss_index 不同。
+    1. 本模块用 faiss_index_v2（600/80 切分库），线上 retriever.py 也已切到本库，两者同源。
        评测必须固定同一个库，否则跨组对比无意义。
     2. import 时会加载 FAISS 全库并构建 BM25 索引，耗时几秒，但只发生一次。
 """

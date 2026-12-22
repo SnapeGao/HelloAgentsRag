@@ -19,7 +19,7 @@
                                                        ↓ V1 落盘 faiss_index/（已删除）；V2 标题切分落盘 faiss_index_v2/（现行）
 
 在线问答（每次提问）
-  src/cli.py（入口）→ src/agent.py（门面）→ src/graphs/*.py（三张图）→ src/rag/retriever.py（检索）→ faiss_index/
+  src/cli.py（入口）→ src/agent.py（门面）→ src/graphs/*.py（三张图）→ src/rag/retriever.py（检索）→ faiss_index_v2/
                                                      ↓
                                             LLM（改写 / 路由 / 生成 / rerank / 扩展）
 ```
@@ -34,7 +34,8 @@
 
 ⚠️ 关键事实：CLI 的 `__main__` 跑的是 `main()`，即**默认走 ReAct 图**，不是固定 RAG 图。想验证 route/MQE，必须显式用 `mode="rag"` 或 `python -m src.graphs.rag`。
 
-⚠️ **当前缺口**：`retriever.py` 的 `DB_PATH = "faiss_index"` 指向 V1 旧库，该目录已删除；在线问答下次运行前需要重建 V1 库，或把线上检索切到 V2 库 / 消融检索器（见第八节）。
+✅ **同源已打通（2026-12-22）**：`retriever.py` 的 `DB_PATH` 已从已删除的 V1 库切到 `faiss_index_v2`，
+线上检索与评估（消融六组）现在是**同一个库、同一套切分 id**，指标口径可直接迁移到线上。
 
 ---
 
@@ -42,7 +43,7 @@
 
 一次性把语料变成 FAISS 索引。只有这一步会写向量库目录。
 
-> 现行是 **V2 建库**：标题两级切分（`split_by_heading` + chunk_overlap=80），落盘 `faiss_index_v2/`，约 5032 块；
+> 现行是 **V2 建库**：标题两级切分（`split_by_heading` + chunk_overlap=80），落盘 `faiss_index_v2/`，约 4856 块；
 > V1（500 字滑窗、`faiss_index/`）已废弃，目录已删除。V2 切分方案细节见 git 历史中的 `CHUNKING-V2.md`（已删除）。
 
 ### 2.1 `collect_files(repo: Path) -> list[Path]`
@@ -81,7 +82,8 @@
 - **调用点**：**计费**。参数 `check_embedding_ctx_length=False, chunk_size=20`
 
 ### 2.6 `main(include_books=False)` / `add_books(book_dir)`
-- `main`: 全量重建 → `FAISS.from_documents(chunks, embeddings)` → `save_local("faiss_index")`（**所有块重新 embed，贵**）
+- `main`: 全量重建 → `FAISS.from_documents(chunks, embeddings)` → `save_local(db_path)`
+  （默认 `faiss_index_v2`；`--db faiss_index` 可重建 V1 库，仅留作历史对照，**所有块重新 embed，贵**）
 - `add_books`: 打开已有库 → `add_documents`（只 embed 新块）→ 保存
 - **LLM**：embedding 模型（非生成式 LLM），计费
 
@@ -92,7 +94,7 @@
 ### 3.0 模块加载时发生的事（import 即执行，无网络调用）
 1. `load_dotenv()` → 读 `.env`
 2. `embeddings = OpenAIEmbeddings(...)` → 构造客户端，不请求
-3. `db = FAISS.load_local("faiss_index", ...)` → 加载索引到内存
+3. `db = FAISS.load_local("faiss_index_v2", ...)` → 加载索引到内存
 4. `vector_retriever = db.as_retriever(k=10)`
 5. `_all_docs = list(db.docstore._dict.values())` → 全库文档
 6. `_corpus = [_tokenize(d.page_content) ...]` → jieba 分词建 BM25 语料
@@ -286,9 +288,9 @@ agent 节点 [LLM] → 决定是否调 search_knowledge 工具
 
 ## 八、V2 库与消融检索器（2026-12 新增）
 
-- **V2 库**：`faiss_index_v2/`，标题两级切分约 5032 块（800/80 配比），chunk id 格式
+- **V2 库**：`faiss_index_v2/`，标题两级切分约 4856 块（600/80 配比），chunk id 格式
   `docs/chapterN/<章节名>.md#<块序号>`，metadata 含 `heading_path`。现行评测全部基于 V2 库。
 - **消融检索器**：`src/rag/ablation.py`，六个可拆卸模块（向量召回 / BM25 / RRF / rerank / MQE / HyDE）
   + `PRESETS` 六组开关配置，方案与实验结论见 `docs/05-ABLATION-EXPERIMENT.md` 与 `test/README.md` 第八章。
-- **与线上检索的关系**：线上 `retriever.py`（`faiss_index` + top-3）与消融检索器（V2 库）目前**不同源**；
-  已确定方向是把 exp4 配置（vec+BM25+RRF+rerank+HyDE）移植进线上检索，见主 README 路线图。
+- **与线上检索的关系**：线上 `retriever.py` 已切到 `faiss_index_v2`，与消融检索器**同库同源**；
+  线上仍是 top-3 无 HyDE 配置，后续方向是把 exp4 的 HyDE 模块移植进线上检索，见主 README 路线图。

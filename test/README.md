@@ -27,7 +27,7 @@
 
 ### 1. `find` —— 在 V2 库中按关键词定位 gold chunk id
 
-扫描 `faiss_index_v2`（按 600/80 重建，5032 块），不调 LLM、不向量化，标注测试集时用它找 id。
+扫描 `faiss_index_v2`（按 600/80 重建，4856 块），不调 LLM、不向量化，标注测试集时用它找 id。
 
 ```bash
 # 基本用法：搜正文关键词，输出 id / source / heading_path / 摘要
@@ -40,7 +40,7 @@ python -m test.eval_generation find "4.2文本切块" --heading --source RAG实�
 python -m test.eval_generation find "提示词.*公式" --source CNbook_data --regex --limit 10 --chars 500
 
 # 扫其他库（默认 faiss_index_v2）
-python -m test.eval_generation find "ReAct" --db faiss_index --limit 5
+python -m test.eval_generation find "ReAct" --db faiss_index_v2 --limit 5
 ```
 
 > **正文搜不到章节名？** 切分器把 `4.2文本切块` 这类标题剥进了 `heading_path`，正文不含标题行。
@@ -156,7 +156,7 @@ python -m test.run_ablation_retrieval --groups base,exp1 --ks 3,5,7,10 --k 5
 
 ## 三、inspect_chunks.py（切块原文抽查）
 
-直接读 docstore，**不碰向量、不调 embedding**，零成本。注意：它写死 `DB_PATH = "faiss_index"`，扫的是**旧库**，不是 V2 库。
+直接读 docstore，**不碰向量、不调 embedding**，零成本。它写死 `DB_PATH = "faiss_index_v2"`，与线上检索同一库。
 
 ```bash
 python -m test.inspect_chunks                       # 随机抽 5 块
@@ -277,7 +277,7 @@ python -m test.eval_generation report \
 
 ## 八、消融实验结果与分析（2026-12-21，mqe_n=3 / fuse_k=15 统一口径）
 
-**口径**：61 题（单源 22 / 多源 29 / 无答案 10），`ks=3,5,7,10`、`k=5`，库 `faiss_index_v2`（800/80，5032 块），只测检索侧（生成侧待跑）。本节数字全部由结果文件重算核验，六组同口径。
+**口径**：61 题（单源 22 / 多源 29 / 无答案 10），`ks=3,5,7,10`、`k=5`，库 `faiss_index_v2`（600/80，4856 块），只测检索侧（生成侧待跑）。本节数字全部由结果文件重算核验，六组同口径。
 
 **实验矩阵**：
 

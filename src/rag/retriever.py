@@ -15,7 +15,9 @@ from rank_bm25 import BM25Okapi
 import jieba
 
 load_dotenv()
-DB_PATH = "faiss_index"
+# V1 库 faiss_index 已删除；线上检索与评估（ablation.py / eval_generation）统一用 V2 库，
+# 保证指标口径与线上行为同源。
+DB_PATH = "faiss_index_v2"
 embeddings = OpenAIEmbeddings(
     model=os.environ["EMBED_MODEL_ID"],
     api_key=SecretStr(os.environ["EMBED_API_KEY"]),
@@ -168,7 +170,7 @@ class HybridRetriever:
     降级：rerank 调用失败（余额/网络/模型不可用时）退回 RRF 的 top-3，系统不挂。
     """
 
-    # 保留 vectorstore 属性：t01.py 的 --find 全库扫描要用 retriever.vectorstore.docstore
+    # 保留 vectorstore 属性：inspect_chunks.py 等全库扫描要用 retriever.vectorstore.docstore
     vectorstore = db
 
     def invoke(self, query: str) -> list[Document]:

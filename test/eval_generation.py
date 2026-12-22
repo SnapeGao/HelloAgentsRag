@@ -551,10 +551,11 @@ def load_docstore(db_path: str) -> list:
     """纯标准库读出 FAISS 索引的 docstore，绕开 langchain/faiss 依赖。
 
     为什么不用 retriever：
-      - retriever.py 的 DB_PATH 硬编码主库 faiss_index，且 import 时需要
-        dotenv/openai/faiss 等一堆依赖；当前环境缺依赖直接 import 失败。
-      - 测试集必须基于冻结的 V2 库标注，扫主库会拿到旧切分的 id，全部失效。
-      - find 只需要「块原文 + 业务 id」，本质是读 index.pkl，不需要向量检索。
+      - retriever.py import 时要加载完整 FAISS/BM25 并构造 LLM 客户端，
+        依赖 dotenv/openai 等一整条链；find 只需要「块原文 + 业务 id」，
+        本质是读 index.pkl，零依赖直接反序列化更轻。
+      - 测试集必须基于冻结的库标注：retriever 的 DB_PATH 可随版本切换，
+        find 用显式 --db 指定，保证标注时的切分 id 与评测时完全一致。
 
     原理：index.pkl 顶层是 (docstore, index_to_docstore_id)；docstore 内部
     _dict 是 {UUID: Document}。反序列化时会尝试导入 langchain_community/faiss

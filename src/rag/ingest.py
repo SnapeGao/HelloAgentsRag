@@ -1,13 +1,14 @@
 """建库脚本：把 hello-agents-main 的 Markdown/Python 源文件切块、向量化，存成 FAISS 索引。
 
 运行方式（项目根目录）：
-    python -m src.ingest
+    python -m src.rag.ingest --all --db faiss_index_v2
 
 产物：
-    faiss_index/index.faiss + index.pkl —— 由 graph.py 的 FAISS.load_local 加载。
+    faiss_index_v2/index.faiss + index.pkl —— 由 src/rag/retriever.py 的
+    FAISS.load_local 加载（V1 库 faiss_index 已删除，--db faiss_index 仅留作历史对照）。
 
 这是 RAG 的「离线索引」阶段，只需在数据变化时重跑；
-graph.py 负责「在线查询」阶段，每次对话都会用这里的索引。
+src/graphs/ 负责「在线查询」阶段，每次对话都会用这里的索引。
 """
 
 import os, re, argparse, zipfile
@@ -30,13 +31,13 @@ load_dotenv()
 # 所以 id 仍是 "docs/..." 开头，第 6 步标注的 answer_id 不受影响。
 REPO_ROOT = Path("resource/hello-agents-main")
 
-# 向量库输出目录，必须与 graph.py 的 DB_PATH 一致。
+# 向量库输出目录（V1 历史对照用；线上检索已切 DB_PATH_V2，见 src/rag/retriever.py）。
 DB_PATH = "faiss_index"
 
 # V2 切分策略的副本库路径：按标题两级切分，独立于主库。
 # 为什么不直接覆盖主库：切分算法改变会让块的边界/数量变化，
-# 50 个已标注 answer_id 对应的内容也会变，Hit Rate 必须重新测。
-# 先写副本库做 A/B 对比，确认指标不掉再切主库（改 retriever.py:18 的 DB_PATH）。
+# 已标注 GT 对应的内容也会变，指标必须重新测。
+# V1 库已删除，线上检索（retriever.py）现默认加载本库。
 DB_PATH_V2 = "faiss_index_v2"
 
 # 英文版文件名形如 Chapter1-xxx.md，用正则识别并在中文库里排除，
