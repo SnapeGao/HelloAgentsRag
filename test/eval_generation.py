@@ -641,7 +641,7 @@ def cmd_run(args) -> None:
 
     os.chdir(PROJECT_ROOT)
     from src.graphs.rag import build_graph
-    from src.rag.ablation import AblationRetriever, PRESETS
+    from src.rag.retriever import AblationRetriever, PRESETS
     from src.core.llm import build_chat_model
     from langchain_core.runnables import RunnableConfig
 

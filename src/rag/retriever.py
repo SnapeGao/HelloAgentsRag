@@ -1,96 +1,108 @@
 """
-混合检索模块：向量召回 + BM25 召回 → RRF 融合 → rerank 精排
+检索模块（前身 src/rag/ablation.py，2026-12-22 合并后成为唯一检索实现）：
+六个可拆卸模块（向量召回 / BM25 / RRF / rerank / MQE / HyDE）+ 开关配置 + 统一编排。
+
+线上出口：模块级 `retriever = AblationRetriever(PRESETS["exp2"] 序位)`，见文件尾部。
+graphs/rag.py 与 tools/knowledge.py 从这里 import `retriever`；
+评估侧（eval_generation / run_ablation_retrieval）用 AblationRetriever(PRESETS[...]) 按组取配置。
 """
 
-import os
 import json
+import os
 import urllib.request
 from collections import defaultdict
-from dotenv import load_dotenv
-from pydantic import SecretStr
-from langchain_core.documents import Document
-from langchain_openai import OpenAIEmbeddings, ChatOpenAI
-from langchain_community.vectorstores import FAISS
-from rank_bm25 import BM25Okapi
+from dataclasses import dataclass
+
 import jieba
+from dotenv import load_dotenv
+from langchain_community.vectorstores import FAISS
+from langchain_core.documents import Document
+from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from pydantic import SecretStr
+from rank_bm25 import BM25Okapi
 
 load_dotenv()
-# V1 库 faiss_index 已删除；线上检索与评估（ablation.py / eval_generation）统一用 V2 库，
-# 保证指标口径与线上行为同源。
-DB_PATH = "faiss_index_v2"
+
+DB_path = "faiss_index_v2"
 embeddings = OpenAIEmbeddings(
     model=os.environ["EMBED_MODEL_ID"],
     api_key=SecretStr(os.environ["EMBED_API_KEY"]),
     base_url=os.environ["EMBED_BASE_URL"],
-    check_embedding_ctx_length=False,  # 与 ingest.build_embeddings 保持一致
+    check_embedding_ctx_length=False,
+)
+db = FAISS.load_local(
+    DB_path, embeddings=embeddings, allow_dangerous_deserialization=True
 )
 
-db = FAISS.load_local(DB_PATH, embeddings, allow_dangerous_deserialization=True)
 
-# ========== 第一路：向量召回 ==========
-vector_retriever = db.as_retriever(search_kwargs={"k": 10})
-
-
-# ========== 第二路：BM25 召回（rank_bm25 包 + jieba 分词）==========
 def _tokenize(text: str) -> list[str]:
-    """用 jieba 切词，供 BM25Okapi 建索引和打分。
-    参数 text: 原始字符串（文档正文或用户问题）
-    返回 list[str]: 分词结果
-    坑：jieba.cut 返回生成器，必须转成 list，BM25Okapi 只认 list[str]。
-    text.lower() 让英文词（ReAct/LangChain）统一小写，利于匹配。
+    """
+    BM25 分词：jieba 精确模式 + 小写，过滤空白 token。
+    jieba.cut 返回生成器，BM25Okapi 只接受 list[str]，必须转 list。
     """
     return [t for t in jieba.cut(text.lower(), cut_all=False) if t.strip()]
 
 
-# 从 FAISS docstore 取全部文档（key 是 UUID，业务 id 在 metadata['id']）
-_all_docs = list(db.docstore._dict.values())  # type: ignore
-# 逐篇分词，过滤空 token 的文档——BM25Okapi 遇到空文档会崩
+_all_docs = list(db.docstore._dict.values())
 _corpus: list[list[str]] = []
-_doc_index: list[int] = []  # 平行数组：_corpus[i] 对应 _all_docs[_doc_index[i]]
+_doc_pos: list[int] = []
 for _i, _d in enumerate(_all_docs):
-    _t = _tokenize(_d.page_content)
-    if _t:
-        _corpus.append(_t)
-        _doc_index.append(_i)
-bm25 = BM25Okapi(_corpus)  # 建索引：内部算好 df / idf / 平均文档长度
+    _token = _tokenize(_d.page_content)
+    if _token:  # 空文档会让 BM25Okapi 崩，必须过滤
+        _corpus.append(_token)
+        _doc_pos.append(_i)
+bm25 = BM25Okapi(_corpus)
+
+llm = ChatOpenAI(
+    model=os.environ["LLM_MODEL_ID"],
+    api_key=SecretStr(os.environ["LLM_API_KEY"]),
+    base_url=os.environ["LLM_BASE_URL"],
+)
 
 
-def _bm25_topk(query: str, k: int) -> list[Document]:
-    """BM25 召回：返回与 query 最相关的 top-k 文档。纯本地、不调 API。
-    参数 query: 用户问题原文（内部会分词）；k: 返回条数（这里传 10）
-    返回 list[Document]，按相关性降序
-    坑：get_scores 返回每个文档一个分数；分数为 0 表示词项完全没命中，过滤掉。
+# ==================== 六个可拆卸模块 ====================
+
+
+def vec_recall(query: str, k: int = 10) -> list[Document]:
+    """
+    模块1 向量召回：查询串 → top-k 文档
+    base 组只跑这一段
+    k 独立参数；改它只影响这一路，不影响 BM25 / HyDE。
+    """
+    return db.similarity_search(query=query, k=k)
+
+
+def bm25_recall(query: str, k: int = 10) -> list[Document]:
+    """
+    模块2 BM25 召回：纯本地关键词匹配
+    分数为 0 表示词项完全没命中，过滤掉，避免拿无关块凑数
     """
     scores = bm25.get_scores(_tokenize(query))
     top = sorted(range(len(scores)), key=lambda i: -scores[i])[:k]
-    return [_all_docs[_doc_index[i]] for i in top if scores[i] > 0]
+    return [_all_docs[_doc_pos[i]] for i in top if scores[i] > 0]
 
 
-# ========== RRF 融合 ==========
-# RRF是什么？
-def _rrf_fuse(lists: list[list[Document]], k: int = 60) -> list[Document]:
-    """RRF（Reciprocal Rank Fusion）融合多路召回并去重。
-    向量分和 BM25 分量纲不同（余弦 vs 词频），不能直接相加；
-    RRF 只看排名，用 1/(k+排名) 累加，量纲无关、稳定。k=60 是经验值。
+def rrf_fuse(lists: list[list[Document]], rrf_k: int = 60) -> list[Document]:
+    """
+    模块3 RRF 融合：只看排名不看分数，量纲无关，按 1/(k+名次) 累加
+    用 metadata['id'] 去重，同一块被多路召回只算一次
+    rrf_k=60 是经验值，可独立调（常见 40~60）
     """
     scores: dict[str, float] = defaultdict(float)
     by_id: dict[str, Document] = {}
     for docs in lists:
         for rank, d in enumerate(docs, 1):
-            did = d.metadata["id"]  # 用业务 id 去重，同一块两路都召回只算一次
+            did = d.metadata["id"]
             by_id[did] = d
-            scores[did] += 1.0 / (k + rank)
-    ordered = sorted(scores, key=lambda x: -scores[x])
-    return [by_id[did] for did in ordered]
+            scores[did] += 1.0 / (rrf_k + rank)
+    return [by_id[did] for did in sorted(scores, key=lambda x: -scores[x])]
 
 
-# ========== rerank 精排 ==========
-def _rerank(query: str, docs: list[Document], top_n: int = 3) -> list[Document]:
-    """调阿里云百炼 qwen3-rerank 精排候选，返回 top_n 文档。
-    用原生 HTTP + 标准库 urllib，不装 dashscope 包；复用 EMBED_API_KEY。
-    原理：query 和 doc 拼一起送模型，逐层 attention 交互，比向量相似度更准，
-          但不能预计算，所以只对召回的 top-10 做。
-    返回 output.results[{index, relevance_score}]，按分数降序，index 指回 docs 位置。
+def rerank(query: str, docs: list[Document], top_n: int = 5) -> list[Document]:
+    """
+    模块4 rerank 精排：query+doc 逐层 attention 交互，比向量相似度准。
+    用原 query 精排（不用改写句），否则会把结果带偏。
+    调用失败时降级为 fused[:top_n]，保证实验不中断。
     """
     if not docs:
         return []
@@ -100,7 +112,7 @@ def _rerank(query: str, docs: list[Document], top_n: int = 3) -> list[Document]:
     body = {
         "model": os.environ.get("RERANK_MODEL_ID", "qwen3-rerank"),
         "input": {"query": query, "documents": [d.page_content for d in docs]},
-        "parameters": {"top_n": top_n, "return_documents": False},
+        "parameters": {"top_n": min(top_n, len(docs)), "return_documents": False},
     }
     req = urllib.request.Request(
         url,
@@ -114,107 +126,203 @@ def _rerank(query: str, docs: list[Document], top_n: int = 3) -> list[Document]:
     with urllib.request.urlopen(req, timeout=30) as resp:
         result = json.loads(resp.read().decode("utf-8"))
     results = result["output"]["results"]  # 已按相关性降序
-    return [docs[r["index"]] for r in results if 0 <= r["index"] < len(docs)]
+
+    pre_ids = [d.metadata["id"] for d in docs]  # 重排前的名次，供降噪率计算
+    ranked: list[Document] = []
+    for r in results:
+        idx = r["index"]
+        if 0 <= idx < len(docs):
+            d = docs[idx]
+            # 关键：metadata 是 docstore 里的共享字典，直接写会污染全局文档、串组。
+            # 必须复制一份新 Document 再挂 pre_rerank_ids。
+            ranked.append(
+                Document(
+                    page_content=d.page_content,
+                    metadata={**d.metadata, "pre_rerank_ids": pre_ids},
+                )
+            )
+
+    return ranked
 
 
-# ========== MQE 多查询扩展 ==========
-# 用途：把 1 个问题扩成多个等价问法，各自检索后合并，缓解"问法与文档用词不一致"的漏检。
-_mqe_llm = ChatOpenAI(
-    model=os.environ["LLM_MODEL_ID"],
-    api_key=SecretStr(os.environ["LLM_API_KEY"]),
-    base_url=os.environ["LLM_BASE_URL"],
-)
-
-
-def _expand_query(query: str, n: int = 2) -> list[str]:
-    """生成 n 个等价改写；第 0 个永远是原查询——改写全废时也不劣于基线。"""
+def mqe_queries(query: str, n: int = 2) -> list[str]:
+    """
+    模块5 MQE 查询扩展：只产出 query 列表，不碰召回（这是与原 _retrieve_multi 的关键区别）。
+    第 0 个永远是原查询——改写全废时也不劣于基线。
+    失败降级为只用原查询。
+    """
     prompt = (
         "你是检索查询扩展助手。把用户问题改写成语义等价的多种问法，"
         "用于检索同一个知识点。要求：中文、简短、每行一个、只输出改写后的问题、"
         f"不要编号不要解释。原始问题：{query}\n请给出{n}个改写："
     )
     try:
-        resp = _mqe_llm.invoke(prompt)
+        resp = llm.invoke(prompt)
         extra = [
             l.strip("- \t。.") for l in str(resp.content).splitlines() if l.strip()
         ][:n]
     except Exception as e:
-        # LLM 失败不能拖垮检索，降级成只用原查询
         print(f"[MQE 降级] {type(e).__name__}: {e}")
         extra = []
     return [query] + extra
 
 
-def _retrieve_multi(query: str, top_n: int = 3, n: int = 2) -> list[Document]:
-    """MQE 检索：每个改写各跑一遍双路召回 → 二次 RRF 融合 → rerank。"""
-    fused_lists = []
-    for q in _expand_query(query, n):
-        vec = vector_retriever.invoke(q)
-        bm = _bm25_topk(q, 10)
-        fused_lists.append(_rrf_fuse([vec, bm]))
-    # 二次 RRF：把多个查询各自的候选池再融合一次，天然跨查询去重
-    fused = _rrf_fuse(fused_lists)[:10]
-    k = min(top_n, len(fused))
+def hyde_recall(query: str, k: int = 10) -> list[Document]:
+    """
+    模块6 HyDE：让 LLM 先写一段"假想答案文档"，把它向量化后去检索
+    直觉：答案与答案在向量空间里比"问题与答案"更近，能召回问题措辞命不中的块。
+    注意：假想文档本身不进 context，只用它当检索向量；失败时返回空列表（自动跳过这一路）。
+    """
+    prompt = (
+        "请针对下面的问题，写一段假设性的答案文档，模拟技术博客里的表述，"
+        "包含可能出现的关键术语。只输出这段文档，不要解释、不要说'我不知道'。\n"
+        f"问题：{query}"
+    )
     try:
-        # 关键：用「原 query」精排，别用改写句，否则会把检索带偏
-        return _rerank(query, fused, top_n=k)
+        hypo = str(llm.invoke(prompt).content).strip()
+        # 假想文档 → 向量
+        vec = embeddings.embed_query(hypo)
+        return db.similarity_search_by_vector(vec, k=k)
     except Exception as e:
-        print(f"[rerank 降级] {type(e).__name__}: {e}")
-        return fused[:k]
+        print(f"[HyDE 降级] {type(e).__name__}: {e}")
+        return []
 
 
-# ========== 对外包装 ==========
-class HybridRetriever:
-    """向量 + BM25 双路召回 → RRF 融合 → rerank 精排 → top-3。
-    对外只暴露 .invoke(query)，返回 list[Document]，与原生 retriever 接口一致。
-    降级：rerank 调用失败（余额/网络/模型不可用时）退回 RRF 的 top-3，系统不挂。
+# ==================== 开关配置 ====================
+@dataclass
+class AblationConfig:
+    """一个实验组的全部开关与参数。字段互相独立，改一个不影响其他组。"""
+
+    name: str
+    use_bm25: bool = False
+    use_rrf: bool = False
+    use_rerank: bool = False
+    use_mqe: bool = False
+    use_hyde: bool = False
+    # 参数独立：每路召回数、融合常数、改写数、最终条数
+
+    # 向量召回条数：每一路向量检索（FAISS）取回的 top-k 数量
+    # MQE 开启时，每一改写后的 query 都各取 vec_k 条
+    vec_k: int = 10
+
+    # 关键词召回条数：BM25 这一路取回的 top-k 数量
+    # 与 vec_k 独立可调，通常设成一样
+    bm25_k: int = 10
+
+    # HyDE 召回条数：用 LLM 生成假设文档后，拿它做向量检索的取回数量
+    # 只在 exp4 开启；和 vec_k 分开，是因为"假设文档检索"噪声大，可单独控制
+    hyde_k: int = 10
+
+    # RRF 融合常数：每路的贡献 = 1 / (rrf_k + 该路内的名次)
+    # 名次越小贡献越大；60 是论文原值，越大则各名次差距越平缓
+    rrf_k: int = 60
+
+    # MQE 改写条数：LLM 把原 query 改写成 n 个不同角度的子查询
+    # 实际召回路数 = 1（原 query）+ mqe_n；每多 1 就多一次 embedding 调用
+    mqe_n: int = 3
+
+    # 融合后保留条数：多路 RRF 融合出的大列表，只截前 fuse_k 条
+    # 送进 rerank 的就是这 fuse_k 条 —— 必须 ≥ max(ks ∪ {k})
+    fuse_k: int = 15
+
+    # 重排后最终返回条数：rerank 对融合列表精排后，只返回 top_n 条
+    # 这就是"系统最终给出的资料数"；base 组无 rerank 时它不生效
+    top_n: int = 10
+
+
+# 严格对应实验矩阵：每组只比上一组多开一个开关。
+PRESETS: list[AblationConfig] = [
+    AblationConfig("base"),
+    AblationConfig("exp1_bm25", use_bm25=True, use_rrf=True),
+    AblationConfig("exp2_rerank", use_bm25=True, use_rrf=True, use_rerank=True),
+    AblationConfig(
+        "exp3_mqe", use_bm25=True, use_rrf=True, use_rerank=True, use_mqe=True
+    ),
+    AblationConfig(
+        "exp4_hyde",
+        use_bm25=True,
+        use_rrf=True,
+        use_rerank=True,
+        use_hyde=True,
+    ),
+    AblationConfig(
+        "exp5_mqe_hyde",
+        use_bm25=True,
+        use_rrf=True,
+        use_rerank=True,
+        use_mqe=True,
+        use_hyde=True,
+    ),
+]
+
+
+def retrieve(query: str, cfg: AblationConfig, top_n: int = 5) -> list[Document]:
+    """
+    按 cfg 的开关组装流水线。top_n 可运行时覆盖（评测要一次取满 k 再本地切片）。
+    最小示例：
+        cfg = AblationConfig("demo", use_bm25=True, use_rerank=True)
+        docs = retrieve("校准策略有哪些？", cfg, top_n=10)
+        print([d.metadata["id"] for d in docs])
+    """
+    final_n = cfg.top_n if top_n is None else top_n
+    # 1) MQE：只展开查询，不召回。关闭时就是 [原查询]
+    queries = mqe_queries(query, cfg.mqe_n) if cfg.use_mqe else [query]
+    # 2) 逐查询召回：向量必选，BM25 可选
+    lists: list[list[Document]] = []
+    for q in queries:
+        lists.append(vec_recall(q, cfg.vec_k))
+        if cfg.use_bm25:
+            lists.append(bm25_recall(q, cfg.bm25_k))
+    # 3) HyDE：假想文档作为额外一路
+    if cfg.use_hyde:
+        lists.append(hyde_recall(query, cfg.hyde_k))
+    # 4) 融合。单路直接取，不浪费一次 RRF；多路按开关决定融合方式
+    if len(lists) == 1:
+        fused = lists[0]
+    elif cfg.use_rrf:
+        fused = rrf_fuse(lists, cfg.rrf_k)
+    else:
+        seen: dict[str, Document] = {}
+        for docs in lists:
+            for d in docs:
+                seen.setdefault(d.metadata["id"], d)
+        fused = list(seen.values())
+    fused = fused[: cfg.fuse_k]
+
+    # 5) rerank 可选；关闭时直接截断
+    if cfg.use_rerank:
+        try:
+            return rerank(query, fused, top_n=final_n)
+        except Exception as e:
+            print(f"[rerank 降级] {type(e).__name__}: {e} → 回退融合 top-{final_n}")
+    return fused[:final_n]
+
+
+class AblationRetriever:
+    """与现有 HybridRetriever 同接口，便于日后直接替换进 graph。
+    invoke_ranked 一次取满 top_n，评测侧按 k 切片，避免每组重复调 rerank。
     """
 
-    # 保留 vectorstore 属性：inspect_chunks.py 等全库扫描要用 retriever.vectorstore.docstore
-    vectorstore = db
+    vectorstore = db  # 兼容 t01 --find 的 .vectorstore.docstore 用法
+
+    def __init__(self, cfg: AblationConfig):
+        self.cfg = cfg
 
     def invoke(self, query: str) -> list[Document]:
-        if os.environ.get("USE_MQE", "0") == "1":
-            return _retrieve_multi(query, top_n=3)
-        vec = vector_retriever.invoke(query)  # 第一路：向量 top-10
-        bm25_docs = _bm25_topk(query, 10)  # 第二路：BM25 top-10
-        fused = _rrf_fuse([vec, bm25_docs])[:10]  # 融合去重，取 top-10 送重排
-        try:
-            return _rerank(query, fused, top_n=3)
-        except Exception as e:
-            # 重排不可用时降级，打印原因便于诊断
-            print(f"[rerank 降级] {type(e).__name__}: {e} → 回退 RRF top-3")
-            return fused[:3]
+        return retrieve(query, self.cfg)
 
     def invoke_ranked(self, query: str, top_n: int = 10) -> list[Document]:
-        """返回 rerank 后的 top_n 有序列表，供多 k 评估按名次切片。
-
-        用途：
-            评估 k=1/3/5/10 时，只调一次检索拿满 top-10，
-            再在本地切 [:1]/[:3]/[:5]/[:10]，避免每个 k 各检索一遍（rerank 计费翻倍）。
-
-        参数：
-            query:  用户问题原文
-            top_n:  要返回几条，默认 10（候选池上限就是 10）
-
-        返回：
-            list[Document]，按 rerank 相关性降序；长度 = min(top_n, 候选池实际大小)
-
-        最小示例：
-            ranked = retriever.invoke_ranked("ReAct的核心循环是怎样的？", top_n=10)
-            top1_ids = [d.metadata["id"] for d in ranked[:1]]
-        """
-        if os.environ.get("USE_MQE", "0") == "1":
-            return _retrieve_multi(query, top_n=top_n)
-        vec = vector_retriever.invoke(query)
-        bm25_docs = _bm25_topk(query, 10)
-        fused = _rrf_fuse([vec, bm25_docs])[:10]
-        n = min(top_n, len(fused))
-        try:
-            return _rerank(query, fused, top_n=n)
-        except Exception as e:
-            print(f"[rerank 降级] {type(e).__name__}: {e} → 回退 RRF top-{n}")
-            return fused[:n]
+        return retrieve(query, self.cfg, top_n=top_n)
 
 
-retriever = HybridRetriever()
+if __name__ == "__main__":
+    # 冒烟测试：只打印 id，不调 LLM（base 组零成本）。
+    ret = AblationRetriever(PRESETS[0])
+    print([d.metadata["id"] for d in ret.invoke("校准策略")][:4])
+
+
+# ==================== 线上默认出口 ====================
+# exp2 = 向量 + BM25 + RRF + rerank（PRESETS 序位 2，零 MQE/HyDE 的 LLM 改写成本）。
+# 与消融实验 exp2 组完全同源：线上行为即评估口径，指标可直接迁移。
+# 后续若实测 exp4 更优，把 PRESETS[2] 换成 PRESETS[4] 即可（代价：每题多一次 HyDE 的 LLM 调用）。
+retriever = AblationRetriever(PRESETS[2])

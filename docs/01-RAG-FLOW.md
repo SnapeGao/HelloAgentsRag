@@ -2,10 +2,11 @@
 
 本文按**真实代码**逐段拆解数据怎么流动、每个函数吃什么吐什么、哪几处调用 LLM（花 token），以及哪些是本地计算（不花钱）。
 
-> 基线说明：代码中 MQE 由环境变量 `USE_MQE=1` 开启，默认关闭。本文主线按**默认关闭**讲，MQE 分支单独标出。
+> 基线说明：检索模块配置由 `PRESETS` 开关组决定，线上默认 **exp2**（向量+BM25+RRF+rerank，无 MQE/HyDE，零改写成本）；
+> MQE/HyDE 分别在 exp3/exp4 配置里启用，消融结论见 `test/README.md` 第八章。
 >
 > **2026-12-22 对齐现状**：代码经两轮重构——模块从 `src/graph.py` / `src/retriever.py` / `src/ingest.py`
-> 拆分到 `src/graphs/`（rag / react / supervisor）与 `src/rag/`（retriever / ingest / ablation），
+> 拆分到 `src/graphs/`（rag / react / supervisor）与 `src/rag/`（retriever / ingest），
 > LLM 客户端统一走 `src/core/llm.py` 的 `build_chat_model()` 工厂。本文已按新路径更新；
 > 初建时记录的 8 条代码审查问题（第八节）已全部修复，从本文移除。
 
@@ -89,62 +90,48 @@
 
 ---
 
-## 三、在线检索链路（`src/retriever.py`）
+## 三、在线检索链路（`src/rag/retriever.py`，2026-12-22 起为唯一检索实现）
+
+> 前身是两套并行实现：旧 `HybridRetriever`（本节原描述，已删除）与消融检索器 `ablation.py`。
+> 合并后以消融检索器为底座：六个模块独立开关，`PRESETS` 六组配置，线上默认出口 exp2。
 
 ### 3.0 模块加载时发生的事（import 即执行，无网络调用）
 1. `load_dotenv()` → 读 `.env`
 2. `embeddings = OpenAIEmbeddings(...)` → 构造客户端，不请求
 3. `db = FAISS.load_local("faiss_index_v2", ...)` → 加载索引到内存
-4. `vector_retriever = db.as_retriever(k=10)`
-5. `_all_docs = list(db.docstore._dict.values())` → 全库文档
-6. `_corpus = [_tokenize(d.page_content) ...]` → jieba 分词建 BM25 语料
-7. `bm25 = BM25Okapi(_corpus)`
-8. `_mqe_llm = ChatOpenAI(...)` → 构造客户端（**此处有 bug，见第六节**）
-9. `retriever = HybridRetriever()`
+4. `_all_docs` + jieba 分词 → `bm25 = BM25Okapi(_corpus)` 建关键词索引
+5. `_llm = ChatOpenAI(...)` → 构造客户端（仅 MQE/HyDE 开启时真正调用）
+6. `retriever = AblationRetriever(PRESETS[2])` → **线上默认出口，exp2 配置**
 
-### 3.1 `_tokenize(text: str) -> list[str]`
-- 输入：文档正文或查询词；输出：jieba 分词列表（小写、去空）
-- LLM：无
+### 3.1 六个模块函数（全部独立可开关）
 
-### 3.2 `_bm25_topk(query: str, k: int) -> list[Document]`
-- 输入：查询词 + 条数（通常 10）；输出：按 BM25 分数降序的文档，过滤 0 分
-- LLM：无，纯本地计算
+| 函数 | 作用 | 计费 |
+|---|---|---|
+| `vec_recall(query, k)` | 向量召回 top-k | embedding ✅ |
+| `bm25_recall(query, k)` | BM25 关键词召回，过滤 0 分 | ❌ 本地 |
+| `rrf_fuse(lists, rrf_k)` | 多路融合去重，`Σ 1/(k+排名)` | ❌ 本地 |
+| `rerank(query, docs, top_n)` | 百炼 qwen3-rerank 精排 | ✅ |
+| `mqe_queries(query, n)` | LLM 把 1 问扩成 n 个改写 | ✅ 仅 exp3+ |
+| `hyde_recall(query, k)` | LLM 生成假想文档 → 向量化 → 额外一路召回 | ✅ 仅 exp4+ |
 
-### 3.3 `_rrf_fuse(lists, k=60) -> list[Document]`
-- 输入：多路召回列表 `[[Document], [Document]]`
-- 输出：按 RRF 分数 `Σ 1/(60+排名)` 融合去重后的列表，用 `metadata["id"]` 去重
-- LLM：无
+### 3.2 `retrieve(query, cfg, top_n=None)` 统一编排
 
-### 3.4 `_rerank(query, docs, top_n=3) -> list[Document]`
-- 输入：原查询 + 候选文档列表 + 返回条数
-- 输出：百炼 qwen3-rerank 精排后的 top_n 文档
-- **LLM**：调 dashscope rerank 模型（**计费**，非生成式）。原生 `urllib` HTTP，失败抛异常由上层降级
+```
+query
+ ├─[use_mqe]→ mqe_queries 展开改写（关闭时 = [原查询]）
+ ├─ 每个改写 → vec_recall + [use_bm25]→ bm25_recall
+ ├─[use_hyde]→ hyde_recall 额外一路
+ ├─ 多路 → rrf_fuse → 取 fuse_k 条（exp2 是 15）
+ └─[use_rerank]→ rerank → top_n；关闭时直接截断
+```
 
-### 3.5 `HybridRetriever.invoke(query) -> list[Document]`（线上主入口）
-- **输入**：查询字符串（来自 rewrite 节点）
-- **输出**：**top-3** `Document` 列表
-- **流程**：
-  ```
-  vec = vector_retriever.invoke(query)   # 向量 top-10，embedding 计费
-  bm  = _bm25_topk(query, 10)            # BM25 top-10，本地
-  fused = _rrf_fuse([vec, bm])[:10]      # 融合去重，取 10 送精排
-  return _rerank(query, fused, top_n=3)  # 精排 top-3，计费
-  ```
-- **降级**：rerank 失败 → 回退 RRF 排序结果，条数与正常路径一致
+### 3.3 `AblationRetriever`（对外入口）
 
-### 3.6 `HybridRetriever.invoke_ranked(query, top_n=10) -> list[Document]`
-- **输入**：查询 + 要返回的名次条数
-- **输出**：精排后的有序列表，供评估一次检索切 `[:1]/[:3]/[:5]/[:10]`（省 rerank 钱）
-- 与 `invoke` 逻辑相同，只是 `top_n` 可变，降级返回 `fused[:n]`
-
-### 3.7 MQE 分支（`USE_MQE=1` 时才走）
-- `_expand_query(query, n=2) -> list[str]`
-  - 输入：原查询；输出：`[原查询] + n 个 LLM 改写`
-  - **LLM**：`_mqe_llm.invoke(prompt)`（**计费**）；异常则降级为只有原查询
-- `_retrieve_multi(query, top_n=4, n=2) -> list[Document]`
-  - 每个改写各跑一遍「向量+BM25→RRF」，得到多个候选池
-  - 二次 RRF 融合 → 取 top-10 → 用**原查询**精排（关键：用改写句会带偏）
-  - **LLM**：`_expand_query` 一次 + rerank 一次
+- `invoke(query)` → 返回 `cfg.top_n` 条（exp2 为 **top-5**）
+- `invoke_ranked(query, top_n=10)` → 一次取满名次，评估本地切片省 rerank 钱
+- `vectorstore = db` 属性保留，供全库扫描工具使用
+- **降级**：rerank 失败打印 `[rerank 降级]` 并回退融合排序；MQE/HyDE 的 LLM 失败自动降级，不拖垮检索
+- 模块级 `retriever = AblationRetriever(PRESETS[2])`：graphs 与 tools 引用的就是这个实例；换 exp4 只改这一个词
 
 ---
 
@@ -213,14 +200,14 @@ START → route ─┬─ rag  → rewrite → retrieve ─┐
 |---|---|---|---|---|---|
 | 1 | graphs/rag.py `route` | `llm.invoke(str)` | ChatOpenAI | 历史文本 → `rag`/`chat` | ✅ |
 | 2 | graphs/rag.py `rewrite` | `llm.invoke(str)` | ChatOpenAI | 对话历史 → 改写 query | ✅ |
-| 3 | graphs/rag.py `retrieve` | `retriever.invoke` → `_rerank` | qwen3-rerank | query+10 文档 → top-3 | ✅ |
-| 4 | graphs/rag.py `retrieve` | `vector_retriever.invoke` | DashScope embedding | query → 向量 | ✅ |
+| 3 | graphs/rag.py `retrieve` | `retriever.invoke` → `rerank` | qwen3-rerank | query+15 候选 → top-5 | ✅ |
+| 4 | graphs/rag.py `retrieve` | `vec_recall` | DashScope embedding | query → 向量 | ✅ |
 | 5 | graphs/rag.py `generate` | `llm.invoke([SystemMessage]+msgs)` | ChatOpenAI | 资料+历史 → 带出处答案 | ✅ |
-| 6 | retriever.py `_expand_query`（MQE） | `_mqe_llm.invoke` | ChatOpenAI | query → n 个改写 | ✅ 仅 MQE 开 |
-| 7 | retriever.py `_bm25_topk` / `_rrf_fuse` | 纯 Python | 无 | 文本 → 文档 | ❌ |
+| 6 | retriever.py `mqe_queries`（exp3+） | `_llm.invoke` | ChatOpenAI | query → n 个改写 | ✅ 仅 exp3+ |
+| 7 | retriever.py `bm25_recall` / `rrf_fuse` | 纯 Python | 无 | 文本 → 文档 | ❌ |
 | 8 | ingest.py `split_documents` | 切块/过滤/清洗 | 无 | 全文 → 切分块 | ❌ |
 
-**一次 rag 问答 = 4 次计费调用**（路由 LLM + 改写 LLM + embedding + rerank + 生成 LLM = 实际 5 次，其中 embedding/rerank 单独计）；**chat 分支 = 2 次**（路由 LLM + 生成 LLM，跳过检索）。**MQE 开启额外 +1 改写 LLM，且向量检索变 3 路。**
+**一次 rag 问答 = 5 次计费调用**（路由 LLM + 改写 LLM + embedding + rerank + 生成 LLM，其中 embedding/rerank 单独计）；**chat 分支 = 2 次**（路由 LLM + 生成 LLM，跳过检索）。**exp3 配置额外 +1 MQE 改写 LLM，exp4 再 +1 HyDE LLM（线上默认 exp2，两者都不调）。**
 
 ---
 
@@ -245,8 +232,8 @@ START → route ─┬─ rag  → rewrite → retrieve ─┐
    in : state["query"]
    → vector top-10（FAISS）
    → BM25 top-10（本地）
-   → RRF 融合去重取 10
-   → rerank 精排 top-3
+   → RRF 融合去重取 15（exp2 的 fuse_k）
+   → rerank 精排 top-5
    out: {"context":"【出处：docs/第4章.md#12】\n...\n\n【出处：...#15】\n..."}
 
 ⑥ generate 节点  [LLM#3]
@@ -290,7 +277,7 @@ agent 节点 [LLM] → 决定是否调 search_knowledge 工具
 
 - **V2 库**：`faiss_index_v2/`，标题两级切分约 4856 块（600/80 配比），chunk id 格式
   `docs/chapterN/<章节名>.md#<块序号>`，metadata 含 `heading_path`。现行评测全部基于 V2 库。
-- **消融检索器**：`src/rag/ablation.py`，六个可拆卸模块（向量召回 / BM25 / RRF / rerank / MQE / HyDE）
-  + `PRESETS` 六组开关配置，方案与实验结论见 `docs/05-ABLATION-EXPERIMENT.md` 与 `test/README.md` 第八章。
-- **与线上检索的关系**：线上 `retriever.py` 已切到 `faiss_index_v2`，与消融检索器**同库同源**；
-  线上仍是 top-3 无 HyDE 配置，后续方向是把 exp4 的 HyDE 模块移植进线上检索，见主 README 路线图。
+- **检索实现（2026-12-22 合并）**：原 `src/rag/ablation.py` 与旧 `HybridRetriever` 已合并为唯一检索实现
+  `src/rag/retriever.py`——六个可拆卸模块（向量召回 / BM25 / RRF / rerank / MQE / HyDE）+ `PRESETS` 六组开关配置。
+  线上默认出口 exp2（top-5、无 HyDE），与消融实验 exp2 组完全同源；后续若实测 exp4 更优，改一个 PRESETS 序位即可。
+  方案与实验结论见 `docs/05-ABLATION-EXPERIMENT.md` 与 `test/README.md` 第八章。

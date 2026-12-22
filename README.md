@@ -11,7 +11,7 @@
 | Embedding | 阿里云百炼 DashScope（OpenAI 兼容接口） |
 | 向量库 | FAISS（本地索引，V2 库 4856 块，标题两级切分 600/80） |
 | 检索 | 向量召回 + BM25（rank_bm25 + jieba）→ RRF 融合 → qwen3-rerank 精排 |
-| 查询增强 | 查询路由（rag/chat）+ MQE / HyDE（消融模块 `src/rag/ablation.py`；线上推荐关 MQE） |
+| 查询增强 | 查询路由（rag/chat）+ MQE / HyDE（`src/rag/retriever.py` 六模块独立开关；线上默认 exp2 配置） |
 | 记忆 | SqliteSaver + thread_id 多轮持久化；另有工作/情景/语义三层记忆系统 |
 | 工程封装 | `HelloAgentsRAG` 门面统一三种模式（rag / react / supervisor）；`build_graph(retriever=)` 支持注入消融配置检索器 |
 | 评估 | 61 题分组集（单源 22 / 多源 29 / 无答案 10）+ Hit@k / 严格 Recall / 宽松 Hit / 自定义 Hit / Precision + 降噪率 + LLM-as-Judge（逐 fact Correctness / 忠实度 / 拒答）+ 六组消融 |
@@ -56,8 +56,7 @@ HelloAgentsRag/
 │   │   └── supervisor.py             # Supervisor 图：多 Agent 派活
 │   ├── rag/
 │   │   ├── ingest.py                 # 建库 V2：md/epub → 标题两级切分 → 清洗 → 向量化 → FAISS
-│   │   ├── retriever.py              # 线上检索：向量+BM25 → RRF → rerank；含 MQE / 查询改写
-│   │   └── ablation.py               # 消融检索器：六模块独立开关 + 六组 PRESETS + 冒烟入口
+│   │   └── retriever.py              # 检索模块：六模块独立开关 + PRESETS 六组配置 + 线上默认出口（exp2）
 │   ├── tools/
 │   │   └── knowledge.py              # search_knowledge 工具，ReAct 与 Supervisor 共用
 │   ├── memory/                       # 三层记忆系统（下方单列）

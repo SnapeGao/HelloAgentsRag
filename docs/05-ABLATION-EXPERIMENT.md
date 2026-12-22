@@ -7,6 +7,8 @@
 > `fuse_k=15`）跑完，结果在 `test/result_ablation.json/`，数据表与逐模块结论见 `test/README.md` 第八章。
 > 相对初版方案的变化：新增 exp5（全开对照组）；GT 已全部填实（第七节的坑 1 已解除）；
 > 运行口径从 `ks=1,3,4` 升级为 `ks=3,5,7,10`。本文保留作设计依据。
+> **文件落位变化**：文中的"文件X" `src/rag/ablation.py` 已改名为 `src/rag/retriever.py`
+> 并与旧 HybridRetriever 合并（旧实现删除），成为唯一检索实现；"文件Y" `test/run_ablation_retrieval.py` 路径不变。
 
 ---
 

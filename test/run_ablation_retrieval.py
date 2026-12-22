@@ -28,7 +28,7 @@ from test.eval_generation import (
     print_report,
     to_external,
 )
-from src.rag.ablation import PRESETS, AblationRetriever
+from src.rag.retriever import PRESETS, AblationRetriever
 
 
 def parse_args():
