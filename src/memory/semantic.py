@@ -136,7 +136,7 @@ class SemanticMemory(BaseMemory):
         self, strategy: str = "low_importance", threshold: float = 0.1, **kwargs
     ) -> int:
         """删除 importance < threshold 的事实，同时清掉图里的孤立节点。"""
-        if strategy != "low_iportance":
+        if strategy != "low_importance":
             return 0
         user_id = kwargs.get("user_id")
         res = self.cllection.get(where={"user_id": user_id} if user_id else None)

@@ -24,7 +24,9 @@ def memory_tool(
             forget       — 清理低重要度记忆。
         content: action=add 时要存的正文。
         query: action=search 时的检索问题，要带主题词，别用「它」这类指代。
-        memory_type: working / episodic / semantic /all，决定存到哪一层,默认 all 搜全部
+        memory_type: 存储层或检索范围，working / episodic / semantic。
+            action=add 时：可省略，默认写入 semantic（长期事实层）；
+            action=search 时：可省略，默认搜全部三层。
         importance: 0-1，重要度。影响检索排序、整合阈值、遗忘判断；
             action=forget 时复用它作为删除阈值（低于它的会被删）。
 
@@ -35,6 +37,15 @@ def memory_tool(
     # 单例
     mgr = get_manager()
     if action == "add":
+        # content 空校验：模型有时会传空字符串，存进去就是一条脏记忆。
+        if not content:
+            return "action=add 需要 content 参数，请提供要记住的内容"
+        # "all" 对写入没有意义（那是 search 的语义），回退到默认存储层。
+        # 默认选 semantic：本工具定位是「记住用户偏好/事实」，属于长期知识；
+        # working 是会话缓存层，只能靠 consolidate 手动提升，模型不会主动调它。
+        # 顺带兜住模型拼错类型名的情况（如 "sematic"），不再让 manager 抛异常。
+        if memory_type == "all" or memory_type not in mgr.memories:
+            memory_type = "semantic"
         mid = mgr.add(content, memory_type, importance)
         return f"已存入{memory_type}记忆，id={mid}"
     if action == "search":
