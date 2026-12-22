@@ -96,7 +96,6 @@ HelloAgentsRag/
 ├── requirements.txt                  # 固定版本依赖清单
 ├── docs/                             # 设计与实验文档（按项目演进编号）
 │   ├── 01-RAG-FLOW.md                # RAG 全链路函数、输入输出、LLM 调用点
-│   ├── 02-TEST-RESULTS.md            # V1 评估结果与踩坑记录（历史存档）
 │   ├── 03-PROMPT-ENGINEERING.md      # 提示词工程规划与进度
 │   ├── 04-MEMORY-DESIGN.md           # 记忆系统设计（已落地 src/memory/）
 │   └── 05-ABLATION-EXPERIMENT.md     # 消融实验方案与代码说明
@@ -206,7 +205,7 @@ python -m test.t02                                         # 看 ReAct 每步节
 4. **全开反而退化（exp5 ≈ exp2）**：MQE 4 路 + HyDE 1 路共 9 路召回挤同一个 RRF 池，增益互相抵消——扩路类模块叠加存在稀释交互效应，每加一路都要重新验证全链路。
 5. **推荐线上配置 = exp4**：向量 + BM25(RRF) + rerank + HyDE，MQE 关闭。
 
-**V1 历史结果**（旧库 / 55 题，口径不同不可直接对比）：Hit@3=0.94、faithfulness=0.92、拒答 5/5，详见 `docs/02-TEST-RESULTS.md`。
+**V1 历史结果**（旧库 / 55 题，口径不同不可直接对比）：Hit@3=0.94、faithfulness=0.92、拒答 5/5。详细过程见 git 历史中的 `docs/02-TEST-RESULTS.md`（已删除）。
 
 ## 关键设计
 
