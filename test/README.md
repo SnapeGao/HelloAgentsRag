@@ -18,7 +18,7 @@
 | `result_ablation.json/` | **消融实验结果目录**：base + exp1~exp5 共 6 组，每组一个 JSON | 数据文件 |
 | `__init__.py` | 使 `test` 成为 Python 包 | 无 |
 
-消融实验的完整方案（实验矩阵、模块开关设计、代码注释）见 `docs/ABLATION-EXPERIMENT.md`；**本文第八章是实验结果与分析结论**。
+消融实验的完整方案（实验矩阵、模块开关设计、代码注释）见 `docs/05-ABLATION-EXPERIMENT.md`；**本文第八章是实验结果与分析结论**。
 
 ---
 
@@ -209,6 +209,29 @@ JSON 数组，61 条，字段严格如下。**答案由人工标注，禁止用�
 | `reference_answer` | 只能从 GT 块提取信息，不引入外部常识；无答案组统一写"知识库无相关信息，无法回答" |
 | `fact_list` | 逐 fact 判 0/1 求平均，比整体打分稳定；空数组会跳过 Correctness |
 | `note` | **只有真有原文冲突时才写"冲突"二字**——脚本靠它把样本排除出常规打分 |
+
+#### 测试集结构与规模（v2 实际数据）
+
+**总体规模**：JSON 数组，61 题，GT chunk 共 115 条（`all_relevant_chunk_ids` 口径），24 题带 `fact_list` 共 86 个事实点。
+
+**题型分布与用途**：
+
+| query_type | 题数 | 考察点 | 指标处理 |
+|---|---|---|---|
+| `single` | 22 | 单源定位：基础召回与排序质量 | 计入全部检索与生成指标 |
+| `cross` | 29 | 多源互补：需要聚合多章信息才能答全 | 计入全部指标；多源 Hit 依赖 `relevant_chunk_ids` 的覆盖度 |
+| `no_answer` | 10 | 拒答能力：库内确实无答案 | **不参与检索指标**（无 GT），只算拒答率/幻觉率 |
+
+**字段实际用法**（以脚本真实读取为准）：
+
+- chunk id 格式为 `docs/chapterN/<章节名>.md#<块序号>`，与 V2 切分的 `chunk_id` 一一对应；标注新题时用 `find` 命令查 id，不要手写。
+- `relevant_chunk_ids`：最小必要集，长度 1–13 条不等，平均 2.2 条；single 选 1 条最优块，cross 选互补的若干条。
+- `all_relevant_chunk_ids`：必须是 `relevant_chunk_ids` 的**超集**（含冗余切片）；`relevant_chunk_ids` 为其前缀子集即可，降噪率按前者算。
+- `reference_answer`：人工从 GT 块提炼，不允许引入库外常识；no_answer 组统一写"知识库无相关信息，无法回答"。
+- `fact_list`：每条 fact 可独立判 0/1，Correctness 按"命中 fact 数 / 总 fact 数"逐题打分；空数组的题跳过 Correctness。
+- `note`：当前 61 题全部为空（无冲突样本），保留字段是为将来多书内容冲突时排除打分。
+
+**与脚本的字段映射**：评测集用 `single / cross / no_answer`，脚本内 `normalize()` 会映射为 `single_source / multi_source / no_answer` 后再进 `TYPE_CN` 报表层——**评测集字段不需要改成脚本内部名**，两边是设计好的两层，不是不一致。
 
 
 ### result_ablation.json/（消融实验结果目录）

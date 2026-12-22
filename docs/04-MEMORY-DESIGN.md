@@ -1,8 +1,12 @@
 # 记忆系统设计（对齐 hello-agents 第八章）
 
 > 目标：按教程的四层记忆思想，做一套能写进简历、能跑通、不引入重型服务的记忆系统。
-> 分工：小八出设计与验收，主人安装包 + 写代码。
-> 前提：Python 3.12（你之前说的 conda 环境）；下列新包均兼容 3.11+。
+> 分工：本文档给出设计与验收标准，代码按文档逐节落地。
+> 前提：Python 3.12（conda 环境）；下列新包均兼容 3.11+。
+>
+> **2026-12-22 状态：已落地。** 实现在 `src/memory/`（`base` / `item` / `working` / `episodic` /
+> `semantic` / `manager` / `tool` 七个文件），依赖已进 `requirements.txt`。本文的安装步骤、
+> 实施顺序、验收清单保留作设计依据与回归验证清单。
 
 ---
 
@@ -23,17 +27,16 @@
 | --- | --- | --- |
 | 手写 TTL 清理 + TF-IDF | `cachetools.TTLCache` + 已有 `rank_bm25/jieba` | 成熟包替代手写过期逻辑，少写 60 行还更稳 |
 | Qdrant（外部服务） | `chromadb` 嵌入式 | 自带 metadata 过滤（按 user_id / type 筛）、持久化、collection 隔离；不用起服务 |
-| Neo4j（外部服务）+ spaCy | `networkx` + LLM 抽取实体 | 纯 Python 图，无需 Docker；spaCy 中文模型重且分词一般，改用你已有的 ChatOpenAI 抽实体 |
-| CLIP / CLAP 感知记忆 | **砍掉** | 你的项目是纯文本 RAG，没有图像/音频输入。硬加等于为了炫技背运维包袱 |
+| Neo4j（外部服务）+ spaCy | `networkx` + LLM 抽取实体 | 纯 Python 图，无需 Docker；spaCy 中文模型重且分词一般，改用项目现有的 ChatOpenAI 抽实体 |
+| CLIP / CLAP 感知记忆 | **砍掉** | 本项目是纯文本 RAG，没有图像/音频输入。硬加等于为了炫技背运维包袱 |
 
 一句话：三层记忆（工作/情景/语义），三个新包，零外部服务。
 
 ---
 
-## 二、安装清单（你来装）
+## 二、安装清单（✅ 已并入 requirements.txt，无需手动安装）
 
 ```bash
-# 先激活你的 conda 环境，例如 conda activate agent
 pip install cachetools==8.0.5 chromadb==1.5.9 networkx==3.7
 ```
 
@@ -49,7 +52,7 @@ pip install cachetools==8.0.5 chromadb==1.5.9 networkx==3.7
 
 **一个坑先说**：`chromadb` 默认 embedding 是本地 ONNX 模型（all-MiniLM-L6-v2），首次调用会下载约 90MB，国内网络可能卡。两个选择：
 - 省事：配好 HF 镜像再跑；
-- 一致：写自定义 EmbeddingFunction 复用你现有的 `OpenAIEmbeddings`（进阶，S4 再做）。
+- 一致：写自定义 EmbeddingFunction 复用项目现有的 `OpenAIEmbeddings`（进阶，S4 再做）。
 
 建议第一版先用默认，跑通再换。
 
@@ -283,7 +286,7 @@ src/
 - [ ] 语义记忆：两跳关系能查到；查不存在的关系时捕获 `NetworkXNoPath` 不崩。
 - [ ] `consolidate`：importance=0.8 的工作记忆能升到情景记忆，0.3 的不能。
 - [ ] `forget`：删除 importance<0.1 的记忆，返回删除条数。
-- [ ] 端到端：ReAct 图里问「我之前说过喜欢什么」，能从记忆里取出偏好。
+- [ ] 端到端：ReAct 图里问「之前提到过喜欢什么」，能从记忆里取出偏好。
 - [ ] `memory_data/` 已进 `.gitignore`，`git status` 干净。
 
 ---
@@ -291,7 +294,7 @@ src/
 ## 十、面试话术（为什么这么设计）
 
 问：「为什么不用 Qdrant / Neo4j？」
-答：「教程用的是外部服务，适合教学全景。我的场景是单进程简历项目，chromadb 嵌入式提供同等的 metadata 过滤能力，networkx 提供轻量图推理，零运维成本。真要上生产、多实例共享时再换 Qdrant + Neo4j，接口层（MemoryManager）不用改。」
+答：「教程用的是外部服务，适合教学全景。本项目场景是单进程简历项目，chromadb 嵌入式提供同等的 metadata 过滤能力，networkx 提供轻量图推理，零运维成本。真要上生产、多实例共享时再换 Qdrant + Neo4j，接口层（MemoryManager）不用改。」
 
 问：「为什么保留感知记忆的取舍是砍掉？」
 答：「项目输入是纯文本技术文档，没有图像音频。加 CLIP/CLAP 只会增加 200MB 模型下载和推理延迟，不产生业务价值。这是按场景裁剪，不是能力缺失。」

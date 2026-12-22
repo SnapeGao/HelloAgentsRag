@@ -3,6 +3,11 @@
 本文按**真实代码**逐段拆解数据怎么流动、每个函数吃什么吐什么、哪几处调用 LLM（花 token），以及哪些是本地计算（不花钱）。
 
 > 基线说明：代码中 MQE 由环境变量 `USE_MQE=1` 开启，默认关闭。本文主线按**默认关闭**讲，MQE 分支单独标出。
+>
+> **2026-12-22 对齐现状**：代码经两轮重构——模块从 `src/graph.py` / `src/retriever.py` / `src/ingest.py`
+> 拆分到 `src/graphs/`（rag / react / supervisor）与 `src/rag/`（retriever / ingest / ablation），
+> LLM 客户端统一走 `src/core/llm.py` 的 `build_chat_model()` 工厂。本文已按新路径更新；
+> 初建时记录的 8 条代码审查问题（第八节）已全部修复，从本文移除。
 
 ---
 
@@ -10,30 +15,35 @@
 
 ```text
 离线建库（一次性，计费 embedding）
-  src/ingest.py: collect_files → load_documents/load_books → split_documents → FAISS.from_documents → save_local
-                                                                                      ↓ 落盘 faiss_index/
+  src/rag/ingest.py: collect_files → load_documents/load_books → split_documents → FAISS.from_documents → save_local
+                                                       ↓ V1 落盘 faiss_index/（已删除）；V2 标题切分落盘 faiss_index_v2/（现行）
 
 在线问答（每次提问）
-  src/cli.py（入口）→ src/agent.py（门面）→ src/graph.py（三张图）→ src/retriever.py（检索）→ faiss_index/
+  src/cli.py（入口）→ src/agent.py（门面）→ src/graphs/*.py（三张图）→ src/rag/retriever.py（检索）→ faiss_index/
                                                      ↓
                                             LLM（改写 / 路由 / 生成 / rerank / 扩展）
 ```
 
-三张图都由 `src/graph.py` 编译，**共用同一个 `retriever` 实例**（导入自 `src/retriever.py`）：
+三张图拆分在 `src/graphs/` 三个文件里，**共用同一个 `retriever` 实例**（导入自 `src/rag/retriever.py`）：
 
-| 图对象 | 状态类 | 链路 | 何时使用 |
-|---|---|---|---|
-| `graph` | `RagState`（graph.py 内定义） | route → rewrite → retrieve → generate | `HelloAgentsRAG(mode="rag")`；评估脚本 |
-| `react_graph` | `ReActState`（state.py） | agent ⇄ tools（带人工审批） | **CLI 默认**（`main` / `main_stream`） |
-| `supervisor_graph` | 框架内部 | supervisor → researcher / writer | `mode="supervisor"` |
+| 图对象 | 所在文件 | 状态类 | 链路 | 何时使用 |
+|---|---|---|---|---|
+| `graph` / `build_graph(retriever=None)` | `graphs/rag.py` | `RagState`（state.py） | route → rewrite → retrieve → generate | `HelloAgentsRAG(mode="rag")`；评估脚本。工厂函数可注入消融检索器 |
+| `react_graph` | `graphs/react.py` | `ReActState`（state.py） | agent ⇄ tools（带人工审批） | **CLI 默认**（`main` / `main_stream`） |
+| `supervisor_graph` | `graphs/supervisor.py` | 框架内部 | supervisor → researcher / writer | `mode="supervisor"` |
 
-⚠️ 关键事实：CLI 的 `__main__` 现在跑的是 `main()`，即**默认走 ReAct 图**，不是固定 RAG 图。想验证新加的 route/MQE，必须显式用 `mode="rag"` 或 `python -m src.graph`。
+⚠️ 关键事实：CLI 的 `__main__` 跑的是 `main()`，即**默认走 ReAct 图**，不是固定 RAG 图。想验证 route/MQE，必须显式用 `mode="rag"` 或 `python -m src.graphs.rag`。
+
+⚠️ **当前缺口**：`retriever.py` 的 `DB_PATH = "faiss_index"` 指向 V1 旧库，该目录已删除；在线问答下次运行前需要重建 V1 库，或把线上检索切到 V2 库 / 消融检索器（见第八节）。
 
 ---
 
-## 二、离线建库链路（`src/ingest.py`）
+## 二、离线建库链路（`src/rag/ingest.py`）
 
-一次性把语料变成 FAISS 索引。只有这一步会写 `faiss_index/`。
+一次性把语料变成 FAISS 索引。只有这一步会写向量库目录。
+
+> 现行是 **V2 建库**：标题两级切分（`split_by_heading` + chunk_overlap=80），落盘 `faiss_index_v2/`，约 5032 块；
+> V1（500 字滑窗、`faiss_index/`）已废弃，目录已删除。V2 切分方案细节见 git 历史中的 `CHUNKING-V2.md`（已删除）。
 
 ### 2.1 `collect_files(repo: Path) -> list[Path]`
 - **输入**：`REPO_ROOT = Path("resource/hello-agents-main")`
@@ -103,22 +113,22 @@
 - 输出：按 RRF 分数 `Σ 1/(60+排名)` 融合去重后的列表，用 `metadata["id"]` 去重
 - LLM：无
 
-### 3.4 `_rerank(query, docs, top_n=4) -> list[Document]`
+### 3.4 `_rerank(query, docs, top_n=3) -> list[Document]`
 - 输入：原查询 + 候选文档列表 + 返回条数
 - 输出：百炼 qwen3-rerank 精排后的 top_n 文档
 - **LLM**：调 dashscope rerank 模型（**计费**，非生成式）。原生 `urllib` HTTP，失败抛异常由上层降级
 
 ### 3.5 `HybridRetriever.invoke(query) -> list[Document]`（线上主入口）
 - **输入**：查询字符串（来自 rewrite 节点）
-- **输出**：**top-4** `Document` 列表
+- **输出**：**top-3** `Document` 列表
 - **流程**：
   ```
   vec = vector_retriever.invoke(query)   # 向量 top-10，embedding 计费
   bm  = _bm25_topk(query, 10)            # BM25 top-10，本地
   fused = _rrf_fuse([vec, bm])[:10]      # 融合去重，取 10 送精排
-  return _rerank(query, fused, top_n=4)  # 精排 top-4，计费
+  return _rerank(query, fused, top_n=3)  # 精排 top-3，计费
   ```
-- **降级**：rerank 失败 → `fused[:3]`（⚠️ 这里少一条，见第六节）
+- **降级**：rerank 失败 → 回退 RRF 排序结果，条数与正常路径一致
 
 ### 3.6 `HybridRetriever.invoke_ranked(query, top_n=10) -> list[Document]`
 - **输入**：查询 + 要返回的名次条数
@@ -136,9 +146,9 @@
 
 ---
 
-## 四、在线 RAG 固定图（`src/graph.py`）
+## 四、在线 RAG 固定图（`src/graphs/rag.py`）
 
-### 4.1 状态 `RagState`（graph.py 第 57 行，真正生效的那个）
+### 4.1 状态 `RagState`（统一定义在 `src/state.py`，三个图共用）
 
 | 字段 | 类型 | 谁写入 | 谁读取 |
 |---|---|---|---|
@@ -147,9 +157,7 @@
 | `context` | `str` | retrieve（route 也预置 `""`） | generate |
 | `route` | `str` | route | 条件边 lambda + generate |
 
-> `src/state.py` 里还有一个同名 `RagState`（只有 messages），是教学最小示例，**没有被任何图使用**。别改错文件。
-
-### 4.2 `route(state) -> dict`（新增的路由节点）
+### 4.2 `route(state) -> dict`
 
 - **输入**：`state["messages"][-3:]`（最近 3 条消息，含 Human/AI）
 - **处理**：拼成 `用户:xxx / 助手:xxx` 文本 + 路由指令 prompt
@@ -191,6 +199,9 @@ START → route ─┬─ rag  → rewrite → retrieve ─┐
     `checkpoints_react.db`（ReAct，含 `-wal`/`-shm`）、`checkpoints_supervisor.db`（多 Agent）。
   - 路径由 `Path(__file__).resolve().parents[2] / "checkpoints"` 拼出，不依赖启动目录。
 - `graph = builder.compile(checkpointer=checkpointer)`
+- **工厂注入**：`build_graph(retriever=None)` 支持注入自定义检索器（消融实验用 `AblationRetriever` 传入），
+  模块级 `graph = build_graph()` 保持旧 import 兼容。生成侧评估（exp2 vs exp4 对比）就靠这个注入把
+  指标检索与生成检索统一到同一消融配置。
 
 ---
 
@@ -198,14 +209,14 @@ START → route ─┬─ rag  → rewrite → retrieve ─┐
 
 | # | 位置 | 函数 | 模型 | 输入 → 输出 | 计费 |
 |---|---|---|---|---|---|
-| 1 | graph.py `route` | `llm.invoke(str)` | ChatOpenAI | 历史文本 → `rag`/`chat` | ✅ |
-| 2 | graph.py `rewrite` | `llm.invoke(str)` | ChatOpenAI | 对话历史 → 改写 query | ✅ |
-| 3 | graph.py `retrieve` | `retriever.invoke` → `_rerank` | qwen3-rerank | query+10 文档 → top-4 | ✅ |
-| 4 | graph.py `retrieve` | `vector_retriever.invoke` | DashScope embedding | query → 向量 | ✅ |
-| 5 | graph.py `generate` | `llm.invoke([SystemMessage]+msgs)` | ChatOpenAI | 资料+历史 → 带出处答案 | ✅ |
+| 1 | graphs/rag.py `route` | `llm.invoke(str)` | ChatOpenAI | 历史文本 → `rag`/`chat` | ✅ |
+| 2 | graphs/rag.py `rewrite` | `llm.invoke(str)` | ChatOpenAI | 对话历史 → 改写 query | ✅ |
+| 3 | graphs/rag.py `retrieve` | `retriever.invoke` → `_rerank` | qwen3-rerank | query+10 文档 → top-3 | ✅ |
+| 4 | graphs/rag.py `retrieve` | `vector_retriever.invoke` | DashScope embedding | query → 向量 | ✅ |
+| 5 | graphs/rag.py `generate` | `llm.invoke([SystemMessage]+msgs)` | ChatOpenAI | 资料+历史 → 带出处答案 | ✅ |
 | 6 | retriever.py `_expand_query`（MQE） | `_mqe_llm.invoke` | ChatOpenAI | query → n 个改写 | ✅ 仅 MQE 开 |
 | 7 | retriever.py `_bm25_topk` / `_rrf_fuse` | 纯 Python | 无 | 文本 → 文档 | ❌ |
-| 8 | ingest.py `split_documents` | 切块/过滤/清洗 | 无 | 全文 → 500 字块 | ❌ |
+| 8 | ingest.py `split_documents` | 切块/过滤/清洗 | 无 | 全文 → 切分块 | ❌ |
 
 **一次 rag 问答 = 4 次计费调用**（路由 LLM + 改写 LLM + embedding + rerank + 生成 LLM = 实际 5 次，其中 embedding/rerank 单独计）；**chat 分支 = 2 次**（路由 LLM + 生成 LLM，跳过检索）。**MQE 开启额外 +1 改写 LLM，且向量检索变 3 路。**
 
@@ -233,7 +244,7 @@ START → route ─┬─ rag  → rewrite → retrieve ─┐
    → vector top-10（FAISS）
    → BM25 top-10（本地）
    → RRF 融合去重取 10
-   → rerank 精排 top-4
+   → rerank 精排 top-3
    out: {"context":"【出处：docs/第4章.md#12】\n...\n\n【出处：...#15】\n..."}
 
 ⑥ generate 节点  [LLM#3]
@@ -256,42 +267,28 @@ agent 节点 [LLM] → 决定是否调 search_knowledge 工具
 
 ---
 
-## 七、评估脚本的数据流（`test/t01.py`）
+## 七、评估脚本的数据流（`test/eval_generation.py`）
 
-| 函数 | 走哪条链路 | 计费 | 输出 |
+现行评估三件套：`find`（定位 gold chunk）/ `run`（检索 + 生成 + LLM Judge）/ `report`（分组指标报表），
+手册见 `test/README.md`。与本文相关的链路事实：
+
+| 环节 | 走哪条链路 | 计费 | 说明 |
 |---|---|---|---|
-| `hit_rate` / `multi_gold_metrics` / `multi_k_metrics` | 直接 `retriever.invoke/.invoke_ranked`，**不经过图、不经过 route/rewrite** | 每次 rerank | Hit@k / Recall@k |
-| `faithfulness` | `graph.invoke`（含 route→rewrite→retrieve→generate）+ judge LLM | 图全部调用 + judge | 忠实度 0~1 |
-| `abstention_rate` | `graph.invoke` + 关键词启发式 | 图全部调用 | 拒答率 0~1 |
-| `find_gold` | 遍历 `retriever.vectorstore.docstore._dict` | 零成本 | 打印块 id + 摘要 |
+| 指标检索 | 直接 `retriever.invoke_ranked`，不经过图 | 每次 rerank + embedding | 可传 `--retriever exp2/exp4` 切消融配置 |
+| 生成检索 | `build_graph(retriever=ret)` 注入后 `graph.invoke` → retrieve 节点 | 同上 | 与指标检索**同源**，保证口径一致 |
+| Correctness | 逐 fact 判 0/1（judge LLM），`fact_list` 非空才算 | judge 计费 | 空数组跳过 |
+| Faithfulness | judge 判答案是否忠于召回上下文，0/1 组平均 | judge 计费 | |
+| 拒答率 | **judge 优先**（`refusal_judge` 字段），缺失时退化关键词启发式 | judge 计费 | 幻觉率 = 1 − 拒答率 |
 
-⚠️ 注意：`t01.py` 的 `multi_gold_metrics`/`faithfulness` 调 `graph.invoke` 时**没有设置 route 初值**，靠 route 节点现判。若某道评估题被判成 chat，会跳过检索 → `state["context"]` 为 `""` → faithfulness 判 0。评估前建议确认 55 题都判 rag（这也是加路由后要重跑评估的原因）。
+⚠️ 注意：`graph.invoke` 前未设 route 初值，靠 route 节点现判。若评估题被判成 chat 会跳过检索 → context 为空 → faithfulness 判 0。旧版 `test/t01.py` 是 V1 时代脚本，仅作历史参考。
 
 ---
 
-## 八、代码审查发现的问题（按严重程度）
+## 八、V2 库与消融检索器（2026-12 新增）
 
-### 🔴 致命：项目当前无法导入
-`src/retriever.py` 第 111 行使用 `ChatOpenAI(...)`，但顶部只 `from langchain_openai import OpenAIEmbeddings`，**没有导入 ChatOpenAI**。实测：
-```
-NameError: name 'ChatOpenAI' is not defined  (retriever.py line 111)
-```
-由于 `cli.py → agent.py → graph.py → retriever.py` 是链式导入，整个项目一启动就崩。
-
-**修复**（加一行）：
-```python
-from langchain_openai import OpenAIEmbeddings, ChatOpenAI   # retriever.py 第 11 行
-```
-
-### 🟠 功能 bug：重复检索 + 降级少一条
-1. `retriever.py` `invoke()` 第 161-162 行、`invoke_ranked()` 第 191-192 行：`vec = vector_retriever.invoke(query)` **写了两遍**，向量检索白跑一次（多一次 embedding 计费）。删掉重复行。
-2. `invoke()` 降级路径 `return fused[:3]`，而正常路径是 `top_n=4`，降级时少返回一条。应改为 `return fused[:4]` 与注释/行为一致（`invoke_ranked` 的 `fused[:n]` 是对的）。
-
-### 🟡 提示词 bug：路由 prompt 内嵌历史的结构
-`route()` 把最近 3 条消息拼进 prompt，但没有区分这几条里可能含 `ToolMessage`（ReAct 场景），`isinstance` 判断只对 Human/AI 标了角色，工具消息会被标成「助手」，可能误导路由。当前固定图里没有工具消息，暂不影响。
-
-### ⚪ 清理项（不影响运行）
-- `graph.py`：未使用 import `Command`；`llm_stream` 实例定义后从未使用；顶部 docstring 仍写「线性链 START→rewrite→retrieve→generate」，与实际不符（已加 route 分支）。
-- `retrieve()` 里变量名 `dosc` 是 `docs` 拼写笔误（作者已注释承认）。
-- `state.py` 的 `RagState`（只有 messages）是死代码，与 graph.py 的同名类并存，容易改错文件。
-- `search_knowledge` 里 f-string 用了同引号嵌套 `f"{d.metadata["id"]}"`，Python 3.12 支持（本项目正是 3.12.0），换 3.11 会语法错误。
+- **V2 库**：`faiss_index_v2/`，标题两级切分约 5032 块（800/80 配比），chunk id 格式
+  `docs/chapterN/<章节名>.md#<块序号>`，metadata 含 `heading_path`。现行评测全部基于 V2 库。
+- **消融检索器**：`src/rag/ablation.py`，六个可拆卸模块（向量召回 / BM25 / RRF / rerank / MQE / HyDE）
+  + `PRESETS` 六组开关配置，方案与实验结论见 `docs/05-ABLATION-EXPERIMENT.md` 与 `test/README.md` 第八章。
+- **与线上检索的关系**：线上 `retriever.py`（`faiss_index` + top-3）与消融检索器（V2 库）目前**不同源**；
+  已确定方向是把 exp4 配置（vec+BM25+RRF+rerank+HyDE）移植进线上检索，见主 README 路线图。

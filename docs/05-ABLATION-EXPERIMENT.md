@@ -1,11 +1,16 @@
 # 检索模块消融实验方案（Base → HyDE）
 
 > 用途：验证向量召回 / BM25 / RRF / rerank / MQE / HyDE 每个模块的边际收益。  
-> 本文档只给方案与代码文本，**不改动任何现有 `.py` 源码**；代码由本人手敲到"文件X / 文件Y"两处新建文件中。
+> 本文档只给方案与代码文本，**不改动任何现有 `.py` 源码**；代码需按文本新建"文件X / 文件Y"两处文件。
+>
+> **2026-12-22 状态：实验已完成。** 六组已按统一口径（`ks=3,5,7,10` / `k=5` / `mqe_n=3` /
+> `fuse_k=15`）跑完，结果在 `test/result_ablation.json/`，数据表与逐模块结论见 `test/README.md` 第八章。
+> 相对初版方案的变化：新增 exp5（全开对照组）；GT 已全部填实（第七节的坑 1 已解除）；
+> 运行口径从 `ks=1,3,4` 升级为 `ks=3,5,7,10`。本文保留作设计依据。
 
 ---
 
-## 一、实验矩阵（严格对应你给的 5 组）
+## 一、实验矩阵
 
 | 组别   | 向量召回 | BM25 | RRF 融合 | rerank | MQE | HyDE |
 | ---- | :--: | :--: | :----: | :----: | :-: | :--: |
@@ -14,6 +19,11 @@
 | exp2 |   ✓  |   ✓  |    ✓   |    ✓   |  —  |   —  |
 | exp3 |   ✓  |   ✓  |    ✓   |    ✓   |  ✓  |   —  |
 | exp4 |   ✓  |   ✓  |    ✓   |    ✓   |  ✓  |   ✓  |
+| exp5 |   ✓  |   ✓  |    ✓   |    ✓   |  ✓  |   ✓  |（MQE+HyDE 同时全开）
+
+> 补充（2026-12-21）：后补 exp5 全开对照（`exp5_mqe_hyde`），用于验证"模块叠满是增益还是互害"。
+> 实测 exp5 最差（R@10 0.445，掉回 exp2 水平），多路召回互相稀释——这条反直觉结论是整个实验
+> 最有说服力的发现之一。最终推荐 exp4 配置。
 
 说明：RRF 只有多路召回时才需要（base 单路直接取 top-k），它随 BM25 一起打开，但仍保留独立开关 `use_rrf`，方便日后做"BM25 但不用 RRF"的对照。
 
@@ -53,7 +63,7 @@ query
 
 ---
 
-## 四、代码文本（手敲到新建文件）
+## 四、代码文本（新建文件）
 
 
 ### 文件X：`src/rag/ablation.py`（核心模块）
@@ -460,22 +470,22 @@ if __name__ == "__main__":
 ## 五、运行命令（项目根目录执行）
 
 ```bash
-# 1) 确认 V2 库与依赖就绪（当前 .venv 缺依赖时先补）
+# 1) 确认 V2 库与依赖就绪
 pip install -r requirements.txt
 
 # 2) 冒烟：base 组零 LLM 成本，先确认库能加载
 python -c "from src.rag.ablation import PRESETS, AblationRetriever; print(AblationRetriever(PRESETS[0]).invoke('校准')[:1])"
 
-# 3) 跑全量 5 组（结果写入 test/ablation/base.json ... exp4_hyde.json）
-python -m test.run_ablation_retrieval --ks 1,3,4 --k 4
+# 3) 跑全量 6 组（结果写入 test/result_ablation.json/base.json ... exp5_mqe_hyde.json）
+python -m test.run_ablation_retrieval --ks 3,5,7,10 --k 5
 
 # 4) 也可单跑 / 补跑某组
 python -m test.run_ablation_retrieval --groups base exp2_rerank
 
 # 5) 用既有 report 单独看某组、或做 A/B 对比（复用同一套口径）
-python -m test.eval_generation report --result test/ablation/exp2_rerank.json --ks 1,3,4
-python -m test.eval_generation report --result test/ablation/exp2_rerank.json \
-    --compare test/ablation/base.json --ks 1,3,4
+python -m test.eval_generation report --result test/result_ablation.json/exp2_rerank.json --ks 3,5,7,10
+python -m test.eval_generation report --result test/result_ablation.json/exp2_rerank.json \
+    --compare test/result_ablation.json/base.json --ks 3,5,7,10
 ```
 
 ---
@@ -491,7 +501,7 @@ python -m test.eval_generation report --result test/ablation/exp2_rerank.json \
 
 ## 七、5 个必须注意的坑
 
-1. **GT 未填会毁掉指标**：当前 `eval_set_v2.json` 中 20 条多源题的 `relevant_chunk_ids` 大多为空。空 GT 会让 Recall 按 0 算、Hit 失真。**跑消融前先把这 20 条的 GT 填实**，否则组内 delta 无意义。
+1. **~~GT 未填会毁掉指标~~（✅ 已解除）**：61 题 GT（含 15 条新增 cross 题）已全部填实并逐一验证 id 在库。此坑保留作提醒：以后新增题目必须先填 GT 再跑实验。
 2. **库必须统一**：本方案固定 `faiss_index_v2`。不要一组用 `faiss_index`、一组用 v2；`inspect_chunks.py` 仍指向旧库，别拿它的输出当消融依据。
 3. **metadata 共享污染**：`rerank()` 里必须 `Document(...)` 复制后再挂 `pre_rerank_ids`。直接改 `d.metadata[...]` 会污染 docstore，导致后一组结果串味。
 4. **HyDE 是双刃剑**：假想文档可能引入噪声，且逐条多一次 LLM。它是否正收益必须看 exp4−exp3 的实际 delta，不要预设它一定更好。

@@ -3,8 +3,12 @@
 > 一句话定位：本项目做提示词工程，不是"把 prompt 文案写漂亮"，而是把散落各处的硬编码 prompt
 > 改造成**可版本化、可 A/B、由评估指标驱动**的实验变量。文案优化只是结果，工程闭环才是本体。
 
-> 前提：本规划不新建并行实现。所有改动在 `src/graph.py` / `test/t01.py` 原文件上增量进行，
-> 代码由主人手敲，需要时我打印完整代码 + 行内注释。
+> 前提：本规划不新建并行实现。所有改动在现行文件（`src/graphs/rag.py` / `test/eval_generation.py` 等）
+> 上增量进行，代码按本文给出的文本直接落盘，并附行内注释。
+>
+> **2026-12-22 对齐现状**：初版规划基于 V1（55 题 / t01.py / graph.py）。此后代码重构 + 评估集升到
+> v2（61 题 / eval_generation.py / graphs/rag.py），规划中的部分欠账已随重构顺带还掉（见 1.3 与进度追踪），
+> 各阶段的"怎么验"命令以 `test/README.md` 现行手册为准。
 
 ---
 
@@ -14,31 +18,32 @@
 
 | 编号 | 位置 | 作用 | 影响指标 | 主路径? | 现状 |
 |---|---|---|---|---|---|
-| P1 | `graph.py` `rewrite()` L93-101 | 多轮指代改写为独立问题 | Hit@k（上游） | ✅ | 硬编码字符串，无版本 |
-| P2 | `graph.py` `generate()` L130-133 | 生成三条约束（据资料/没有说没有/标出处） | faithfulness、拒答率 | ✅ | 硬编码，无 A/B |
-| P3 | `graph.py` `search_knowledge` docstring L147-154 | 工具选择依据（何时检索） | ReAct 调用准确率 | ✅ (react 模式) | 靠 docstring，无评估 |
-| P4 | `graph.py` researcher prompt L250 | 检索员角色说明 | 子 agent 质量 | ❌ | 无评估 |
-| P5 | `graph.py` writer prompt L258-261 | 写作员角色说明 | 子 agent 质量 | ❌ | 无评估 |
-| P6 | `graph.py` supervisor prompt L275-280 | 派活规则 | 路由准确率 | ❌（入口已切回 `main_stream`） | 无评估 |
-| P7 | `t01.py` `judge_prompt` L283-291 | 忠实度裁判 | faithfulness 可信度 | 评估器本身 | 无自校验 |
-| — | `step3.py` system L75-82 | 教学演示 | — | ❌ | 教学用，**冻结不动** |
+| P1 | `graphs/rag.py` `rewrite()` | 多轮指代改写为独立问题 | Hit@k（上游） | ✅ | 硬编码字符串，无版本 |
+| P2 | `graphs/rag.py` `generate()` | 生成三条约束（据资料/没有说没有/标出处） | faithfulness、拒答率 | ✅ | 硬编码，无 A/B |
+| P3 | `src/tools/knowledge.py` `search_knowledge` docstring | 工具选择依据（何时检索） | ReAct 调用准确率 | ✅ (react 模式) | 靠 docstring，无评估 |
+| P4 | `graphs/supervisor.py` researcher prompt | 检索员角色说明 | 子 agent 质量 | ❌ | 无评估 |
+| P5 | `graphs/supervisor.py` writer prompt | 写作员角色说明 | 子 agent 质量 | ❌ | 无评估 |
+| P6 | `graphs/supervisor.py` supervisor prompt | 派活规则 | 路由准确率 | ❌（入口已切回 `main_stream`） | 无评估 |
+| P7 | `test/eval_generation.py` judge prompt | 忠实度裁判 + 拒答裁判 | faithfulness / 拒答率可信度 | 评估器本身 | **已升级**：拒答走 `refusal_judge`（judge 优先、关键词兜底）；逐 fact Correctness 已实现 |
+| — | `src/examples/step3.py` system | 教学演示 | — | ❌ | 教学用，**冻结不动** |
 
-### 1.2 你手里已有的稀缺资产
+### 1.2 项目已有的稀缺资产
 
-- 55 题评估集（50 有答案 + 5 无答案），gold 脱离 top-k 独立标注，多 gold 逐块审阅过。
-- 4 个现成指标：Hit@k、Recall@k、faithfulness、拒答率。
+- 61 题 v2 评估集（single 22 / cross 29 / no_answer 10），GT 脱离 top-k 独立标注，`all_relevant_chunk_ids` 115 块逐一验证。
+- 指标组：Hit@k（严格/宽松双口径）、Precision@k、降噪率、Correctness（逐 fact）、Faithfulness、拒答率（judge 优先）。
+- 检索消融六组同口径数字（base → exp5），每模块边际收益有数据。
 - rerank 前后的可对比数据。
 
-> 大多数团队做提示词工程卡在"没有可信的自动评估，只能凭感觉改"。这一关你已经过了。
+> 大多数团队做提示词工程卡在"没有可信的自动评估，只能凭感觉改"。本项目已具备可信评估，不存在这一障碍。
 > 所以本规划不建设评估体系，只把 prompt 接上去。
 
-### 1.3 你记下但还没做的三笔账
+### 1.3 欠账清单（2026-12-22 核销）
 
-| 欠账 | 现状 | 归到哪个阶段 |
+| 欠账 | 原状 | 现状 |
 |---|---|---|
-| 拒答率换 judge LLM | 现在是 5 个关键词匹配（有水分），`t01.py:386-387` | 阶段 2 |
-| 激活 `must_include_facts` | 字段已进 schema，但评估脚本从不读取（grep 零引用） | 阶段 5 |
-| top-1 阈值闸门（第二次 A/B） | 未做 | 阶段 3 附带 |
+| 拒答率换 judge LLM | 曾是关键词匹配（有水分） | ✅ **已还**：`refusal_judge` judge 优先 + 关键词兜底，随 eval_generation 重构落地 |
+| 激活 `must_include_facts` | 字段进 schema 但脚本不读 | ✅ **已还**：v2 集改名 `fact_list`（24 题共 86 个事实点），Correctness 逐 fact 判分已实现 |
+| top-1 阈值闸门（第二次 A/B） | 未做 | ⬜ 仍欠，归阶段 3 附带 |
 
 ---
 
@@ -55,11 +60,13 @@
 ### 阶段 0 — 基线与盘点（零成本）
 
 - **目标**：动手前先把当前数字钉死，作为所有 A/B 的对照基线。
-- **动作**：跑一遍 `python -m test.t01 --multi-k`，把 Hit@1/3/5/10、faithfulness、拒答率抄进 `docs/TEST-RESULTS.md` 的基线表。
-- **完成标志**：有一张写明日期和数字的基线表。
-- **成本**：0（用已有评估）。
+- **动作**：跑 `python -m test.eval_generation run --retriever exp2 --ks 3,5,7,10 --k 5` 与 `exp4` 同口径各一次，
+  再 `report --compare` 出分组报表；基线数字记进本文档进度追踪。
+- **完成标志**：有一张写明日期和数字的基线表（检索侧基线已有：消融六组，见 `test/README.md` 第八章；
+  生成侧 exp2 vs exp4 端到端 run 待跑）。
+- **成本**：生成侧 run 计费（graph 生成 + judge）。
 
-### 阶段 1 — 把 prompt 变成可实验变量（零成本，手敲）
+### 阶段 1 — 把 prompt 变成可实验变量（零成本）
 
 - **目标**：让 A/B 不用每次改函数体、不用新建文件。
 - **动作**：在 `graph.py` 顶部加一组 prompt 常量 —— 每个可实验 prompt 放两个版本（v1=当前线上，v2=候选），加一个 `PROMPT_VERSION = {"rewrite": "v1", "generate": "v1"}` 开关；`rewrite()` / `generate()` 改为引用常量。
@@ -89,7 +96,7 @@ GENERATE_PROMPT = {
   - 出处格式约束：统一 `[出处：id]` 位置，降低 judge 判"超出资料"的误伤。
   - 角色/语气：影响小，最后试。
 - **怎么验**：faithfulness（LLM judge）+ 拒答率。
-- **顺带还账**：把 `abstention_rate()` 的关键词匹配换成 judge LLM 判定——关键词法会把"资料提到但未直接回答"误判为拒答，是 1.00 的水分来源。
+- **顺带还账**：~~把 `abstention_rate()` 的关键词匹配换成 judge LLM 判定~~ ✅ 已还（`refusal_judge`，judge 优先、关键词兜底）。
 - **完成标志**：faithfulness 或拒答率有 ≥2pt 的可信提升，且 Hit@k 不降。
 - **成本**：中（judge LLM，50+5 题；注意 429 余额）。
 
@@ -109,13 +116,13 @@ GENERATE_PROMPT = {
 - **完成标志**：judge 与人标一致率 ≥0.8。
 - **成本**：中（要人工标 10 题 + judge LLM）。
 
-### 阶段 5 — 激活 `must_include_facts`：细粒度忠实度
+### 阶段 5 — 细粒度忠实度（✅ 数据与脚本已就位，剩 A/B 实验）
 
-- **目标**：现在的 faithfulness 是粗暴的 0/1，改成"必含事实覆盖率"。
-- **动作**：给评估集回填 `must_include_facts`（每题 2-4 个关键点），评估时检查回答覆盖了几条 → 产出 0~1 的连续分。
-- **价值**：比 0/1 更敏感，prompt 微调能看出 gradation；也直接对接简历"细粒度忠实度评估"。
-- **完成标志**：新指标能区分出 0/1 判不出的中间质量档。
-- **成本**：低（回填数据 + 改评估脚本，判分可复用 judge）。
+- **目标**：faithfulness 是粗暴的 0/1，用"必含事实覆盖率"得到 0~1 连续分。
+- **已完成**：v2 集每题带 `fact_list`（24 题共 86 个事实点）；`eval_generation.py` 已实现逐 fact 判 0/1 的 Correctness。
+- **剩余动作**：用 Correctness 当主指标，跑 P2 `generate` 的 prompt A/B，验证新指标能区分 0/1 判不出的中间质量档。
+- **价值**：比 0/1 更敏感，prompt 微调能看出 gradation；直接对接简历"细粒度忠实度评估"。
+- **成本**：低（judge 复用 run 流程）。
 
 ### 阶段 6 — P3/P4/P5/P6：低优先级（可选）
 
@@ -136,15 +143,15 @@ GENERATE_PROMPT = {
 
 1. **定基线**：抄当前指标到日志表（带日期）。
 2. **只改一个变量**：`PROMPT_VERSION[xxx] = "v2"`，其它一律不动。
-3. **跑固定评估**：同一套 55 题、同一套指标，不看别的。
+3. **跑固定评估**：同一套 61 题 v2、同一套指标，不看别的。
 4. **判定**：主指标不降 + 目标指标升 ≥2pt → 保留；否则回退 v1。
-5. **归档**：把版本、改动点、数字写进 `docs/TEST-RESULTS.md`，形成可追溯的对照表。
+5. **归档**：把版本、改动点、数字写进 `docs/02-TEST-RESULTS.md`，形成可追溯的对照表。
 
 ---
 
 ## 五、判据：什么算"改好了"
 
-- **统计粒度**：50 题错 1 题 = 2pt。低于 2pt 的变化当噪声，不宣称提升。
+- **统计粒度**：61 题 v2 错 1 题 ≈ 1.6pt。低于 2pt 的变化当噪声，不宣称提升。
 - **不牺牲原则**：目标指标上升但 Hit@k 或 faithfulness 下降 → 判失败，回退。
 - **反例警示**：不要为了单个数字好看去迁就评估集（这个项目已经在 gold 标注上吃过"自证"的亏，铁律是 gold 独立于系统）。
 
@@ -173,13 +180,13 @@ GENERATE_PROMPT = {
 
 ---
 
-## 八、进度追踪
+## 八、进度追踪（2026-12-22 更新）
 
-- [ ] 阶段 0：基线表钉进 TEST-RESULTS.md
+- [x] 阶段 0：检索侧基线已钉死（消融六组，`test/README.md` 第八章）；生成侧 exp2 vs exp4 run 待跑
 - [ ] 阶段 1：prompt 常量化 + 开关，迁移无损验证
-- [ ] 阶段 2：generate 优化 + 拒答换 judge（还账 1）
+- [x] 阶段 2 的评估侧：拒答换 judge（还账 1）；P2 文案 A/B 待做
 - [ ] 阶段 3：rewrite 优化 + 补多轮样本 + top-1 闸门（还账 3）
-- [ ] 阶段 4：judge 校准
-- [ ] 阶段 5：激活 must_include_facts（还账 2）
+- [ ] 阶段 4：judge 校准（人工标 10 题对照）
+- [x] 阶段 5：fact_list 数据 + Correctness 脚本（还账 2）；用新指标做 A/B 待做
 - [ ] 阶段 6：低优先级 prompt（按需）
 - [ ] 阶段 7：SOP 固化 + 简历数字回填
