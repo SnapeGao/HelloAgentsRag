@@ -8,17 +8,14 @@
 | 文件 | 用途 | 有无命令 |
 |---|---|---|
 | `eval_generation.py` | **主力评测脚本**：定位 gold、跑评测、出指标报表 | 有，3 个子命令 |
-| `run_ablation_retrieval.py` | **消融实验 runner**：批量跑 5~6 组配置，输出可被 `report` 直接读取的结果 | 有 |
-| `inspect_chunks.py` | 随机抽查切块原文（**旧库**，见坑位说明） | 有 |
-| `t01.py` | 旧版 RAG 评估脚本（已被 `eval_generation.py` 取代） | 有，但已过时 |
-| `t02.py` | 观察 ReAct 图的每步路由，确认 agent → tools → agent | 无参数，直接跑 |
+| `run_ablation_retrieval.py` | **消融实验 runner**：批量跑 6 组配置，输出可被 `report` 直接读取的结果 | 有 |
+| `inspect_chunks.py` | 随机抽查切块原文（读 docstore，零成本） | 有 |
 | `eval_set_v2.json` | **当前测试集**：61 题（单源 22 / 多源 29 / 无答案 10） | 数据文件 |
-| `eval_set.json` | 旧测试集（50 题，旧字段口径） | 数据文件 |
-| `eval_set.json.bak` / `.bak2` | 旧测试集的历史备份 | 数据文件 |
 | `result_ablation.json/` | **消融实验结果目录**：base + exp1~exp5 共 6 组，每组一个 JSON | 数据文件 |
+| `result_gen_exp2.json` / `result_gen_exp4.json` | **生成侧端到端结果**：exp2 / exp4 配置，含回答、上下文与 judge 评分 | 数据文件 |
 | `__init__.py` | 使 `test` 成为 Python 包 | 无 |
 
-消融实验的完整方案（实验矩阵、模块开关设计、代码注释）见 `docs/05-ABLATION-EXPERIMENT.md`；**本文第八章是实验结果与分析结论**。
+消融实验的完整方案（实验矩阵、模块开关设计、代码注释）见 `docs/05-ABLATION-EXPERIMENT.md`；**第八章是检索消融结果与分析结论，第九章是生成侧端到端对比（exp2 vs exp4）**。
 
 ---
 
@@ -52,8 +49,8 @@ python -m test.eval_generation find "ReAct" --db faiss_index_v2 --limit 5
 | `--db` | `faiss_index_v2` | 要扫的库目录 |
 | `--source` | 无 | 按来源过滤（子串），如 `CNbook_data` / `RAG实战` / `docs` |
 | `--heading` | 关 | 关键词改搜 `heading_path` 标题路径；默认搜正文 |
-| `--limit` | 20 | 最多显示几块 |
-| `--chars` | 400 | 每块摘要字数 |
+| `--limit` | 40 | 最多显示几块 |
+| `--chars` | 800 | 每块摘要字数 |
 | `--regex` | 关 | 把关键词当正则表达式 |
 
 > 输出里同一个小节可能有 `#0`（空壳标题块）、`#1`（正文块）。空壳块不要进 GT，选含内容的那块。
@@ -79,12 +76,15 @@ python -m test.eval_generation run \
 | `--evalset` | 必填 | 评测集路径（JSON 数组，兼容 jsonl） |
 | `--out` | 必填 | 结果输出路径（JSON 数组） |
 | `--group` | `baseline` | 组名：`baseline` / `experiment` |
-| `--ks` | `3,5,10` | 要覆盖的 k，逗号分隔 |
-| `--k` | 10 | 线上口径 k（与线上 graph 实际喂的条数对齐） |
+| `--ks` | `1,3,4` | 要覆盖的 k，逗号分隔 |
+| `--k` | 4 | 降噪率切片口径 k（线上实际喂 5 条，模拟线上请显式传 5） |
+| `--retriever` | `exp2` | 评估哪套消融配置：`exp2`（基线）/ `exp4`（+HyDE） |
 | `--retrieval-only` | 关 | 只跑检索，不调 graph / judge |
 
-> 一次取 top-N，report 阶段再按 k 切片，避免每个 k 都重跑 rerank。
-> **消融实验不用这个脚本**，用下面的 `run_ablation_retrieval.py`（后者独立加载检索器，不与线上 graph 耦合）。
+> 每题只检索一次：取满 `max(ks ∪ {k} ∪ {线上 5 条})` 后既写进 `top_ids` 供 report 切片，
+> 也直接喂给 graph 的 retrieve 节点拼 context——指标与生成严格同源，且省掉一次 embedding + rerank。
+> 副作用：评测里 rewrite 节点的改写不再影响检索结果（它仍会跑），检索指标衡量的是检索配置本身。
+> **消融实验不用这个脚本**，用下面的 `run_ablation_retrieval.py`（只跑检索，不建 graph、不调 judge）。
 
 ### 3. `report` —— 读结果 JSON 出分组指标报表
 
@@ -115,8 +115,8 @@ python -m test.eval_generation report \
 |---|---|---|
 | `--result` | 必填 | 结果 JSON 路径（兼容 jsonl） |
 | `--compare` | 无 | 对照组结果 JSON（基线） |
-| `--ks` | `3,7,10` | 报表覆盖的 k |
-| `--k` | 10 | 线上口径 k |
+| `--ks` | `1,3,4` | 报表覆盖的 k |
+| `--k` | 4 | 降噪率切片口径 k |
 | `--stability` | 空 | 可传多份，统计权重扰动下 Recall 波动（只衡量鲁棒性） |
 | `--json-out` | 无 | 另存指标 JSON |
 
@@ -128,7 +128,9 @@ python -m test.eval_generation report \
 | 多源 | 严格 Recall@K + 宽松 Hit@K + 自定义 Hit@K + Precision@K | 同上；`note` 含"冲突"的样本单列不打分 |
 | 无答案 | —（GT 为空，不定义检索指标） | 幻觉率 = 1 − 拒答率 |
 
-> **已知显示瑕疵**：多源组第一行的 `Hit@K` 恒为 0.00（该计数器只在单源分支累加），是多源组的摆设列，忽略即可；多源组看下面四行。
+> 多源组不输出 Hit@K：命中任一 GT 的口径已被宽松 Hit 覆盖。旧版无条件输出这一列，
+> 而多源分支从不累加该计数器，报表上恒为 0.000，会被误读成"多源全错"——已改为不输出。
+> 宽松 Hit 若有题缺 `all_relevant` 标注，报表会打印降级题数。
 
 ---
 
@@ -140,13 +142,14 @@ python -m test.eval_generation report \
 # 跑全部组（对应 result_ablation.json/ 下 6 个文件）
 python -m test.run_ablation_retrieval
 
-# 只跑指定组 + 指定口径
-python -m test.run_ablation_retrieval --groups base,exp1 --ks 3,5,7,10 --k 5
+# 只跑指定组 + 指定口径（组名空格分隔，不是逗号）
+python -m test.run_ablation_retrieval --groups base exp1_bm25 --ks 3,5,7,10 --k 5
 ```
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
-| `--groups` | 全部 | 逗号分隔组名：`base` / `exp1_bm25` / `exp2_rerank` / `exp3_mqe` / `exp4_hyde` / `exp5_mqe_hyde` |
+| `--groups` | 全部 | **空格分隔**组名：`base` / `exp1_bm25` / `exp2_rerank` / `exp3_mqe` / `exp4_hyde` / `exp5_mqe_hyde` |
+| `--outdir` | `test/result_ablation.json` | 结果目录，重跑会覆盖同名文件 |
 | `--ks` | `3,5,7,10` | 要覆盖的 k，逗号分隔（自动去重） |
 | `--k` | 5 | 降噪率切片口径（模拟线上喂 5 条） |
 
@@ -167,23 +170,11 @@ python -m test.inspect_chunks --id "第十章#61"       # 按 id 片段查某块
 python -m test.inspect_chunks --stats               # 只看字数分布
 ```
 
-> 要查 V2 库，用 `eval_generation.py find`；本脚本扫旧库，仅供历史对照。
+> 要按关键词定位 gold，用 `eval_generation.py find`（支持 `--heading` 搜标题路径）。
 
 ---
 
-## 四、t01.py / t02.py
-
-`t01.py` 保留作历史参考，已被 `eval_generation.py` 取代（且其 `--find` 扫旧库，id 对不上 V2 测试集）。
-
-`t02.py` 无参数，用 `stream_mode="updates"` 打印 ReAct 图每步路由，需联网：
-
-```bash
-python -m test.t02
-```
-
----
-
-## 五、数据文件
+## 四、数据文件
 
 ### eval_set_v2.json（当前测试集）
 
@@ -212,7 +203,7 @@ JSON 数组，61 条，字段严格如下。**答案由人工标注，禁止用�
 
 #### 测试集结构与规模（v2 实际数据）
 
-**总体规模**：JSON 数组，61 题，GT chunk 共 115 条（`all_relevant_chunk_ids` 口径），24 题带 `fact_list` 共 86 个事实点。
+**总体规模**：JSON 数组，61 题，`relevant_chunk_ids` 共 114 条（最小必要集）、`all_relevant_chunk_ids` 共 117 条（含冗余切片），24 题带 `fact_list` 共 86 个事实点。
 
 **题型分布与用途**：
 
@@ -225,7 +216,7 @@ JSON 数组，61 条，字段严格如下。**答案由人工标注，禁止用�
 **字段实际用法**（以脚本真实读取为准）：
 
 - chunk id 格式为 `docs/chapterN/<章节名>.md#<块序号>`，与 V2 切分的 `chunk_id` 一一对应；标注新题时用 `find` 命令查 id，不要手写。
-- `relevant_chunk_ids`：最小必要集，长度 1–13 条不等，平均 2.2 条；single 选 1 条最优块，cross 选互补的若干条。
+- `relevant_chunk_ids`：最小必要集，长度 1–13 条不等，51 道有答案题平均 2.24 条（cross 组平均 3.14 条）；single 选 1 条最优块，cross 选互补的若干条。
 - `all_relevant_chunk_ids`：必须是 `relevant_chunk_ids` 的**超集**（含冗余切片）；`relevant_chunk_ids` 为其前缀子集即可，降噪率按前者算。
 - `reference_answer`：人工从 GT 块提炼，不允许引入库外常识；no_answer 组统一写"知识库无相关信息，无法回答"。
 - `fact_list`：每条 fact 可独立判 0/1，Correctness 按"命中 fact 数 / 总 fact 数"逐题打分；空数组的题跳过 Correctness。
@@ -237,10 +228,6 @@ JSON 数组，61 条，字段严格如下。**答案由人工标注，禁止用�
 ### result_ablation.json/（消融实验结果目录）
 
 每组一个 JSON 文件，字段与 `eval_generation.py run` 输出兼容（含 `top_ids` / `pre_rerank_ids`），可直接喂 `report`。
-
-### eval_set.json 及备份
-
-旧测试集与备份，字段口径为旧版。脚本的 `normalize()` 兼容旧字段，可读但不再维护。
 
 ---
 
@@ -373,4 +360,49 @@ python -m test.eval_generation report \
 - 六组里两个"全无增益"的陷阱已被排除：exp1（BM25 裸加）与 exp5（全模块叠加）都不如 exp4——消融实验的价值正在于把这两个看似合理的选择排除掉。
 - 若后续想保留 MQE：需先解决稀释交互（如提高 fuse_k、或 MQE/HyDE 二选一路由启用），并在统一口径下重验 exp5。
 
-**待办**：① 生成侧未跑（Correctness / Faithfulness / 拒答率全为 N/A），最终配置的端到端评估是下一步（`--retriever exp2/exp4` 两通道对比）；② 严格 Recall 天花板约 0.5，剩余缺口大概率在切块质量（代码块截断、语义孤立块），查询端优化（MQE 多条改写 + HyDE）已接近收益边界。
+**待办**：① ~~生成侧未跑~~ **已完成**，端到端对比见下章「九、生成侧端到端评估」；② 严格 Recall 天花板约 0.5，剩余缺口大概率在切块质量（代码块截断、语义孤立块），查询端优化（MQE 多条改写 + HyDE）已接近收益边界。
+
+---
+
+## 九、生成侧端到端评估（2026-12-22，exp2 vs exp4）
+
+**口径**：与第八章消融同一份 61 题评测集、同一 `--ks 3,5,7,10 --k 5`；检索器通过 `--retriever exp2/exp4` 注入 `build_graph()`，指标检索与生成检索同源。完整流程 = 检索 → graph 生成 → 3 个 LLM judge，结果文件 `result_gen_exp2.json` / `result_gen_exp4.json`。
+
+**⚠️ 与第八章单源数字的对照说明**：本章单源 Hit@k 与第八章 exp2 行不一致（0.727→0.773、0.818→0.864，各 +1 题），原因是 Workflow 题 GT 标注修正（原 GT #39 是 ReAct 代码段，从不被召回；修正为 #49/#50 后可召回）。多源组数字与第八章完全一致。**单源列以本章为准。**
+
+### 1. 检索侧对比
+
+| 指标 | exp2 | exp4 | Δ |
+|---|---|---|---|
+| 单源 Hit@10 | 0.864 | **0.909** | +0.045 |
+| 多源 严格 Recall@5 | 0.388 | 0.411 | +0.023 |
+| 多源 自定义 Hit@5 | 0.379 | 0.414 | +0.034 |
+| 多源 Precision@5 | 0.207 | 0.221 | +0.014 |
+
+方向与第八章 exp4 vs exp2 一致（消融口径 R@10 +0.043，此处按 @5 切片），HyDE 的召回增益在端到端复现。
+
+### 2. 生成侧对比
+
+| 指标 | exp2 | exp4 | Δ |
+|---|---|---|---|
+| 多源 Faithfulness | 0.931 | **1.000** | +0.069 |
+| 单源 Faithfulness | 1.000 | 1.000 | 0 |
+| 多源 Correctness | 0.518 | 0.542 | +0.024 |
+| 幻觉率（无答案组） | 0.100 | **0.000** | −0.100 |
+| 拒答率 | 0.900 | 1.000 | +0.100 |
+
+**Correctness +0.024 要谨慎解读**：分题看是 6 升 4 降，幅度刚过 2pt 噪声阈值（61 题口径下单题差异 ≈ 2pt），judge 波动不可忽略——这个量级**不宜单独作为提升证据**。exp4 的硬增益是 Faithfulness 满分与幻觉率归零。
+
+### 3. 三个典型题的归因
+
+| 题 | exp2 | exp4 | 归因 |
+|---|---|---|---|
+| 多模态 vs 语言模型 LoRA | faith=0（模型答"资料未提及多模态"） | faith=1，且 top-k 捞回多模态书 #129 | HyDE 假设文档把 #129 拉进候选池，检索增益直接改善生成；该题干对检索依赖高 |
+| 自研框架 GitHub Star（陷阱题） | 引用语料中真实存在的"9W Star"，判幻觉 | 正确拒答，且回答澄清"HelloAgents 自身无确切数字" | 换召回后上下文更贴题，模型拒绝脑补——幻觉率归零的主要贡献 |
+| 智算集群算力投入 | faith=0 & corr=0 | faith=1 & corr=0 | exp2 的 faith=0 属 judge 波动（长答案 + context 截断）；corr=0 是真问题：检索命中但多源事实未覆盖，综合能力短板 |
+
+### 4. 结论
+
+- **exp4 端到端全面 ≥ exp2、零回退**，第八章"推荐 exp4"的检索侧结论在生成侧完整复现——Faithfulness 1.000 + 幻觉率 0 + 单源 Hit@10 0.909 是可写入简历的硬数字；Correctness 提升幅度小，不单独引用。
+- **线上默认配置切换 exp4 的依据已齐**：改 `src/rag/retriever.py` 尾部 `PRESETS[2]` → `PRESETS[4]`，代价为每题多 1 次 HyDE LLM 调用。
+- Correctness 双瓶颈（检索上界 R@10≈0.49 + 多源综合）的突破方向在切块质量与答案组织，查询端优化已接近收益边界（同第八章待办 ②）。
