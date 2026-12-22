@@ -20,14 +20,21 @@
 | exp1 |   ✓  |   ✓  |    ✓   |    —   |  —  |   —  |
 | exp2 |   ✓  |   ✓  |    ✓   |    ✓   |  —  |   —  |
 | exp3 |   ✓  |   ✓  |    ✓   |    ✓   |  ✓  |   —  |
-| exp4 |   ✓  |   ✓  |    ✓   |    ✓   |  ✓  |   ✓  |
-| exp5 |   ✓  |   ✓  |    ✓   |    ✓   |  ✓  |   ✓  |（MQE+HyDE 同时全开）
+| exp4 |   ✓  |   ✓  |    ✓   |    ✓   |  —  |   ✓  |
+| exp5 |   ✓  |   ✓  |    ✓   |    ✓   |  ✓  |   ✓  |
 
+> **exp4 不含 MQE**（`AblationConfig("exp4_hyde", use_hyde=True)` 只在 exp2 基础上加 HyDE）。
+> 早期方案里 exp4 是「MQE + HyDE」，实测后改成「exp2 + HyDE」——因为 MQE 的多源增益
+> 被 HyDE 以一半成本覆盖并反超，MQE 应当关掉。exp5 才是真正的全开对照组。
+>
 > 补充（2026-12-21）：后补 exp5 全开对照（`exp5_mqe_hyde`），用于验证"模块叠满是增益还是互害"。
 > 实测 exp5 最差（R@10 0.445，掉回 exp2 水平），多路召回互相稀释——这条反直觉结论是整个实验
 > 最有说服力的发现之一。最终推荐 exp4 配置。
 
 说明：RRF 只有多路召回时才需要（base 单路直接取 top-k），它随 BM25 一起打开，但仍保留独立开关 `use_rrf`，方便日后做"BM25 但不用 RRF"的对照。
+
+> ⚠️ **第四节的代码文本是初版方案的历史快照**（`fuse_k=10` / `mqe_n=2` / `top_n=4` / 只有 5 组 PRESETS），
+> 与现行 `src/rag/retriever.py` 不一致。现行实现以源码为准；本文保留只为说明设计思路。
 
 ---
 
@@ -476,35 +483,35 @@ if __name__ == "__main__":
 pip install -r requirements.txt
 
 # 2) 冒烟：base 组零 LLM 成本，先确认库能加载
-python -c "from src.rag.ablation import PRESETS, AblationRetriever; print(AblationRetriever(PRESETS[0]).invoke('校准')[:1])"
+python -c "from src.rag.retriever import PRESETS, AblationRetriever; print(AblationRetriever(PRESETS[0]).invoke('校准')[:1])"
 
 # 3) 跑全量 6 组（结果写入 test/result_ablation.json/base.json ... exp5_mqe_hyde.json）
 python -m test.run_ablation_retrieval --ks 3,5,7,10 --k 5
 
-# 4) 也可单跑 / 补跑某组
+# 4) 也可单跑 / 补跑某组（组名空格分隔）
 python -m test.run_ablation_retrieval --groups base exp2_rerank
 
-# 5) 用既有 report 单独看某组、或做 A/B 对比（复用同一套口径）
-python -m test.eval_generation report --result test/result_ablation.json/exp2_rerank.json --ks 3,5,7,10
+# 5) 用既有 report 单独看某组、或做 A/B 对比（复用同一套口径，零成本）
+python -m test.eval_generation report --result test/result_ablation.json/exp2_rerank.json --ks 3,5,7,10 --k 5
 python -m test.eval_generation report --result test/result_ablation.json/exp2_rerank.json \
-    --compare test/result_ablation.json/base.json --ks 3,5,7,10
+    --compare test/result_ablation.json/base.json --ks 3,5,7,10 --k 5
 ```
 
 ---
 
 ## 六、指标口径与判读
 
-- **主指标**：`single_source` 看 Hit@K；`cross` 看 strict_recall@K（覆盖多少必要块）、loose_hit@K、custom_hit@K、precision@K；`no_answer` 不参与检索指标。
+- **主指标**：`single_source` 看 Hit@K；`cross` 看 strict_recall@K（覆盖多少必要块）、loose_hit@K、custom_hit@K、precision@K（多源组不输出 Hit@K）；`no_answer` 不参与检索指标。
 - **降噪率**：`denoise_delta = 重排前无关块占比 − 重排后无关块占比`，只有带 rerank 且写出 `pre_rerank_ids` 的组才有值 → 正好验证 exp2 相对 exp1 的"精排有没有用"。
-- **判读顺序**：exp1−base = BM25 收益；exp2−exp1 = rerank 收益；exp3−exp2 = MQE 收益；exp4−exp3 = HyDE 收益。**若某步 delta ≤ 0，该模块在本数据集上无正收益，不要硬写进简历。**
-- **成本**：base/exp1 零 LLM；exp2 只调 rerank；exp3/exp4 逐条多调 1~2 次 LLM（MQE 1 次 + HyDE 1 次），64 条约百余次调用，注意额度。
+- **判读顺序**：exp1−base = BM25 收益；exp2−exp1 = rerank 收益；exp3−exp2 = MQE 收益；exp4−exp2 = HyDE 收益（exp4 不含 MQE，不能与 exp3 相减）；exp5−exp4 = 全开的代价。**若某步 delta ≤ 0，该模块在本数据集上无正收益，不要硬写进简历。**
+- **成本**：base/exp1 零 LLM；exp2 只调 rerank；exp3/exp4/exp5 逐条多调 LLM（MQE 1 次 + HyDE 1 次），61 题约百余次调用，注意额度。
 
 ---
 
 ## 七、5 个必须注意的坑
 
 1. **~~GT 未填会毁掉指标~~（✅ 已解除）**：61 题 GT（含 15 条新增 cross 题）已全部填实并逐一验证 id 在库。此坑保留作提醒：以后新增题目必须先填 GT 再跑实验。
-2. **库必须统一**：本方案固定 `faiss_index_v2`。不要一组用 `faiss_index`、一组用 v2；`inspect_chunks.py` 仍指向旧库，别拿它的输出当消融依据。
+2. **库必须统一**：本方案固定 `faiss_index_v2`，线上 `retriever.py` 与 `inspect_chunks.py` 也都指向它。不要一组用 `faiss_index`、一组用 v2。
 3. **metadata 共享污染**：`rerank()` 里必须 `Document(...)` 复制后再挂 `pre_rerank_ids`。直接改 `d.metadata[...]` 会污染 docstore，导致后一组结果串味。
 4. **HyDE 是双刃剑**：假想文档可能引入噪声，且逐条多一次 LLM。它是否正收益必须看 exp4−exp3 的实际 delta，不要预设它一定更好。
 5. **rerank 降级要记录**：网络/余额失败时代码会回退融合 top-k 并打印 `[rerank 降级]`。跑完检查日志，若有降级，该组结果不可信，需重跑。

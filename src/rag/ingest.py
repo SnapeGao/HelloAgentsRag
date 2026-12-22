@@ -445,9 +445,8 @@ def main(include_books: bool = False, db_path: str = DB_PATH_V2):
     参数：
         include_books —— True：把 CNbook_data/ 的电子书和 git 教程合并建库；
                          False：只建 hello-agents-main。
-        db_path       —— 输出目录。默认 DB_PATH_V2（faiss_index_v2），
-                         故意不覆盖主库 faiss_index：V2 切分边界变了，
-                         必须先在新库上验证 Hit Rate 再决定是否切换。
+        db_path       —— 输出目录，默认 DB_PATH_V2（faiss_index_v2），与线上检索同库。
+                         改这个值等于另建一个库，旧库的 chunk id 体系与评估集不再对应。
     注意：本函数用 FAISS.from_documents 全量重建，所有块都会重新 embed、重新计费。
     """
     files = collect_files(REPO_ROOT)

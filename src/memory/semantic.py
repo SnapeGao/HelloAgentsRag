@@ -33,7 +33,7 @@ class SemanticMemory(BaseMemory):
         os.makedirs(os.path.dirname(chroma_path), exist_ok=True)
         os.makedirs(os.path.dirname(db_path), exist_ok=True)
         self.client = chromadb.PersistentClient(path=chroma_path)
-        self.cllection = self.client.get_or_create_collection(
+        self.collection = self.client.get_or_create_collection(
             name="semantic", metadata={"hnsw:space": "cosine"}
         )
         self.db_path = db_path
@@ -73,7 +73,7 @@ class SemanticMemory(BaseMemory):
         conn.commit()
         conn.close()
 
-    def _graph_simolarity(self, query: str) -> float:
+    def _graph_similarity(self, query: str) -> float:
         """查询命中的图节点越多，图相似度越高，最高 1.0。"""
         if self.graph.number_of_nodes() == 0:
             return 0.0
@@ -93,7 +93,7 @@ class SemanticMemory(BaseMemory):
             "timestamp": str(item.timestamp),
             "extra": json.dumps(item.metadata, ensure_ascii=False),
         }
-        self.cllection.upsert(
+        self.collection.upsert(
             ids=[item.id], documents=[item.content], metadatas=[float_meta]
         )
         return item.id
@@ -102,8 +102,8 @@ class SemanticMemory(BaseMemory):
         """评分 = (向量相似度 * 0.7 + 图相似度 * 0.3) * (0.8 + importance * 0.4)。"""
         user_id = kwarg.get("user_id")
         where = {"user_id": user_id} if user_id else None
-        res = self.cllection.query(query_texts=[query], n_results=limit, where=where)
-        graph_sim = self._graph_simolarity(query)
+        res = self.collection.query(query_texts=[query], n_results=limit, where=where)
+        graph_sim = self._graph_similarity(query)
         items: list[MemoryItem] = []
         for mid, doc, meta, dst in zip(
             res["ids"][0], res["documents"][0], res["metadatas"][0], res["distances"][0]
@@ -135,30 +135,26 @@ class SemanticMemory(BaseMemory):
     def forget(
         self, strategy: str = "low_importance", threshold: float = 0.1, **kwargs
     ) -> int:
-        """删除 importance < threshold 的事实，同时清掉图里的孤立节点。"""
+        """删除 importance < threshold 的事实，返回删除条数。
+
+        只删 chroma 里的事实文本，不动关系图：edges 表的 src/dst 存的是实体名
+        （由 add_relation 显式写入），与记忆条目的 uuid 无关，按 id 去 DELETE
+        永远匹配不到行；而且事实与图节点之间没有关联键，无法判断"哪个节点
+        不再被引用"。关系图由 add_relation 单独维护，要清就显式删边。
+        """
         if strategy != "low_importance":
             return 0
         user_id = kwargs.get("user_id")
-        res = self.cllection.get(where={"user_id": user_id} if user_id else None)
+        res = self.collection.get(where={"user_id": user_id} if user_id else None)
+        metadatas = res.get("metadatas") or []
         to_delete = [
-            (mid, meta)
-            for mid, meta in zip(res["ids"], res["metadatas"])
+            mid
+            for mid, meta in zip(res.get("ids") or [], metadatas)
             if float(meta["importance"]) < threshold
         ]
-        if not to_delete:
-            return 0
-        ids = [mid for mid, _ in to_delete]
-        self.cllection.delete(ids=ids)
-        # 简单清理：删掉不再被任何事实引用的孤立节点
-        conn = sqlite3.connect(self.db_path)
-        conn.executemany(
-            "DELETE FROM edges WHERE src=? OR dst=?", [(m, m) for m in ids]
-        )
-        conn.commit()
-        conn.close()
-        self.graph.clear()
-        self._load_graph()
-        return len(ids)
+        if to_delete:
+            self.collection.delete(ids=to_delete)
+        return len(to_delete)
 
 
 if __name__ == "__main__":

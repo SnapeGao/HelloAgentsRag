@@ -1,6 +1,6 @@
-"""批量跑检索消融（5~6 组）→ 每组一个结果 JSON → 逐组报告 + 与 base 对比。
+"""批量跑检索消融（6 组）→ 每组一个结果 JSON → 逐组报告 + 与 base 对比。
 
-设计：不调用 eval_generation.cmd_run（它把 retriever 和 graph 写死了），
+设计：不调用 eval_generation.cmd_run（它要建 graph、要 judge，检索消融用不上），
 只复用其中的 normalize / to_external / build_stats / print_report / print_compare，
 从而做到"评测逻辑不改、retriever 可换"。
 
@@ -34,10 +34,19 @@ from src.rag.retriever import PRESETS, AblationRetriever
 def parse_args():
     ap = argparse.ArgumentParser(description="检索模块消融实验")
     ap.add_argument("--evalset", default="test/eval_set_v2.json")
-    ap.add_argument("--outdir", default="test/ablation")
+    ap.add_argument(
+        "--outdir",
+        default="test/result_ablation.json",
+        help="结果目录（默认与已归档的六组结果同目录，重跑会覆盖同名文件）",
+    )
     ap.add_argument("--ks", default="3,5,7,10", help="要覆盖的 k，逗号分隔")
     ap.add_argument("--k", type=int, default=5, help="线上口径 k")
-    ap.add_argument("--groups", nargs="*", default=None, help="只跑指定组名，默认全跑")
+    ap.add_argument(
+        "--groups",
+        nargs="*",
+        default=None,
+        help="只跑指定组名，空格分隔（如 --groups base exp2_rerank），默认全跑",
+    )
     return ap.parse_args()
 
 

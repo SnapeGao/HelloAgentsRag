@@ -23,13 +23,12 @@
 | P3 | `src/tools/knowledge.py` `search_knowledge` docstring | 工具选择依据（何时检索） | ReAct 调用准确率 | ✅ (react 模式) | 靠 docstring，无评估 |
 | P4 | `graphs/supervisor.py` researcher prompt | 检索员角色说明 | 子 agent 质量 | ❌ | 无评估 |
 | P5 | `graphs/supervisor.py` writer prompt | 写作员角色说明 | 子 agent 质量 | ❌ | 无评估 |
-| P6 | `graphs/supervisor.py` supervisor prompt | 派活规则 | 路由准确率 | ❌（入口已切回 `main_stream`） | 无评估 |
+| P6 | `graphs/supervisor.py` supervisor prompt | 派活规则 | 路由准确率 | ❌（`__main__` 走 `main_stream`，supervisor 不在线路上） | 无评估 |
 | P7 | `test/eval_generation.py` judge prompt | 忠实度裁判 + 拒答裁判 | faithfulness / 拒答率可信度 | 评估器本身 | **已升级**：拒答走 `refusal_judge`（judge 优先、关键词兜底）；逐 fact Correctness 已实现 |
-| — | `src/examples/step3.py` system | 教学演示 | — | ❌ | 教学用，**冻结不动** |
 
 ### 1.2 项目已有的稀缺资产
 
-- 61 题 v2 评估集（single 22 / cross 29 / no_answer 10），GT 脱离 top-k 独立标注，`all_relevant_chunk_ids` 115 块逐一验证。
+- 61 题 v2 评估集（single 22 / cross 29 / no_answer 10），GT 脱离 top-k 独立标注，`all_relevant_chunk_ids` 共 117 块、`relevant_chunk_ids` 共 114 块。
 - 指标组：Hit@k（严格/宽松双口径）、Precision@k、降噪率、Correctness（逐 fact）、Faithfulness、拒答率（judge 优先）。
 - 检索消融六组同口径数字（base → exp5），每模块边际收益有数据。
 - rerank 前后的可对比数据。

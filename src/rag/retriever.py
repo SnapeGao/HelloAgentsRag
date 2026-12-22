@@ -256,7 +256,16 @@ PRESETS: list[AblationConfig] = [
 ]
 
 
-def retrieve(query: str, cfg: AblationConfig, top_n: int = 5) -> list[Document]:
+# 线上 graph 的 retrieve 节点拿到的条数：AblationRetriever.invoke() 不传 top_n，
+# 走 retrieve 的这个默认值。注意它与 AblationConfig.top_n（=10）是两回事——
+# 后者只在 top_n 显式传 None 时才生效，线上与评测都不走那条路。
+# 单独提出来做成常量，评测脚本要按同一口径切片，避免两处各写一个 5 慢慢漂移。
+INVOKE_TOP_N = 5
+
+
+def retrieve(
+    query: str, cfg: AblationConfig, top_n: int | None = INVOKE_TOP_N
+) -> list[Document]:
     """
     按 cfg 的开关组装流水线。top_n 可运行时覆盖（评测要一次取满 k 再本地切片）。
     最小示例：

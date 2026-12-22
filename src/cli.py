@@ -4,6 +4,11 @@
     START → agent ⇄ tools → (模型不再调工具时) → END
     模型自己决定是否检索知识库：要检索就走 tools，查完回到 agent 再判断。
 
+入口（文件末尾 __main__ 决定）：
+    main_stream()     —— 默认，流式逐字输出 + 人工审批
+    main()            —— 非流式，一次性打印整段答案
+    main_supervisor() —— 多 Agent 派活（走 HelloAgentsRAG 门面）
+
 被谁使用：
     本文件是唯一入口，python -m src.cli 启动。
 """
@@ -171,6 +176,9 @@ def main_supervisor():
 
 
 if __name__ == "__main__":
-    main()
-    # main_stream()
+    # 默认走流式入口：run_stream 已实现「逐字输出 + 人工审批恢复」，
+    # 文档与简历都按流式宣传，入口必须与宣传一致。
+    # 需要非流式（一次性打印整段答案）时换成 main()；多 Agent 换成 main_supervisor()。
+    main_stream()
+    # main()
     # main_supervisor()

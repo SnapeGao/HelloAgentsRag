@@ -2,6 +2,29 @@
 
 基于 HelloAgents 教程 + 7 本中文电子书构建的本地知识库问答系统。终端交互，ReAct 自主检索 + 人工审批 + 流式输出，带一套可量化的评估体系：61 题分组测试集 + 六组检索消融矩阵（base → BM25 → rerank → MQE → HyDE）。
 
+## 数字从哪来、怎么重算
+
+本文所有指标数字都来自 `test/result_ablation.json/` 下六个结果文件，**不手写、不估算**。重算分两档：
+
+```bash
+# ① 零成本重算（只读结果文件算指标，约 3 秒，不调任何 API）
+python -m test.eval_generation report --result test/result_ablation.json/exp4_hyde.json --ks 3,5,7,10 --k 5
+# 六个组各跑一次即可复现下方「消融实验结果」整张表
+
+# ② 重新生成结果文件（计费：embedding + rerank，MQE/HyDE 组另调 LLM）
+python -m test.run_ablation_retrieval --ks 3,5,7,10 --k 5
+```
+
+| 数字 | 出处 | 重算方式 |
+|---|---|---|
+| 六组检索指标（严格 Recall / 宽松 Hit / 自定义 Hit / Precision / 单源 Hit） | `test/result_ablation.json/*.json` | ① 零成本 |
+| 重排降噪率 | 同上（需结果里的 `pre_rerank_ids`） | ① 零成本 |
+| 生成侧 Correctness / Faithfulness / 拒答率 | **暂无数据**——消融只跑了检索侧 | 需先跑 ② 生成侧评测（见「运行」第 4 节） |
+| 评估集规模（61 题 / 22 / 29 / 10） | `test/eval_set_v2.json` | 直接读文件 |
+| 向量库块数 4856、切分 600/80 | `src/rag/ingest.py` + `faiss_index_v2/` | `python -m test.inspect_chunks --stats` |
+
+> 口径变更必须同步重跑：改了切分 → chunk id 全变 → 评估集要重标；改了 `PRESETS` 参数 → 六组结果全部作废。
+
 ## 技术栈
 
 | 层次 | 选型 |
@@ -63,23 +86,18 @@ HelloAgentsRag/
 │   │   ├── __init__.py               # 统一导出：MemoryManager / get_manager / memory_tool 等
 │   │   ├── base.py                   # BaseMemory 抽象基类：add / retrieve / forget
 │   │   ├── item.py                   # MemoryItem 统一数据结构（Pydantic）
-│   │   ├── manager.py                # MemoryManager 调度三层 + consolidate / forget；get_manager 单例
+│   │   ├── manager.py                # MemoryManager 调度三层 + consolidate / forget；get_manager 按 user_id 缓存
 │   │   ├── working.py                # 工作记忆：TTLCache 纯内存、会话级、不落盘
 │   │   ├── episodic.py               # 情景记忆：发生过什么；chromadb 向量 + SQLite 事件表
 │   │   ├── semantic.py               # 语义记忆：事实与偏好；chromadb + networkx 关系图
 │   │   └── tool.py                   # memory_tool：@tool 注册给 LangGraph agent
-│   └── examples/
-│       └── step3.py                  # 第3步学习对照（最小检索链，非主线）
 ├── test/                             # 评估体系（手册见 test/README.md）
 │   ├── __init__.py
 │   ├── eval_generation.py            # 生成侧评估 + 指标工具箱：find / run / report 三子命令
 │   ├── run_ablation_retrieval.py     # 检索消融 runner：6 组配置批量跑 + 逐组对比
 │   ├── eval_set_v2.json              # V2 评估集：61 题（单源 22 / 多源 29 / 无答案 10），GT 全填实
 │   ├── result_ablation.json/         # 六组消融结果（base + exp1~exp5，同口径）
-│   ├── eval_set.json(.bak/.bak2)     # V1 评估集 55 题（历史）
-│   ├── t01.py                        # 旧版评估脚本（历史参考，已被 eval_generation 取代）
-│   ├── t02.py                        # ReAct 路由观察（updates 模式）
-│   ├── inspect_chunks.py             # 零成本抽查切块原文
+│   ├── inspect_chunks.py             # 零成本抽查切块原文（读 docstore，不调 embedding）
 │   └── README.md                     # test 目录手册：命令 + 消融结果与分析
 ├── resource/                         # 语料源（忽略）
 │   ├── hello-agents-main/            # 教程 md / py
@@ -121,16 +139,18 @@ HelloAgentsRag/
 
 ```bash
 python -m src.rag.ingest --all --db faiss_index_v2   # 全量重建 V2 库（标题切分 600/80，约 4856 块）
-python -m src.rag.ingest --all                       # 旧参数重建 faiss_index（历史对照，V1 库已删除、默认不用）
+python -m src.rag.ingest --books                     # 增量加电子书到现有库（只 embed 新块；重复跑会重复追加）
 ```
+
+> `--db` 默认就是 `faiss_index_v2`（与线上检索同库）。切分参数一改，chunk id 全变，评估集必须重标——不要为了试参数随手重建。
 
 ### 2. 终端对话
 
 ```bash
-python -m src.cli              # 当前入口 main()：ReAct + 人工审批
+python -m src.cli              # 默认入口 main_stream()：ReAct + 流式输出 + 人工审批
 ```
 
-入口在 `src/cli.py` 末尾：当前调用 `main()`；`main_stream()`（流式）与 `main_supervisor()`（多 Agent）保留作对照，切换只需改入口那一行。
+入口在 `src/cli.py` 末尾：默认调用 `main_stream()`；`main()`（非流式）与 `main_supervisor()`（多 Agent）保留作对照，切换只需改入口那一行。
 
 对话中模型要检索时会暂停等人工审批，输入 `y` 批准 / `n` 拒绝；输入 `q` 退出。
 
@@ -170,9 +190,9 @@ python -m test.eval_generation report --result test/result_gen_exp4.json \
     --compare test/result_gen_exp2.json --ks 3,5,7,10 --k 5
 ```
 
-`--retriever` 选择消融配置（exp2 = 向量+BM25+RRF+rerank 基线；exp4 = 再加 HyDE，消融推荐配置），指标检索与生成检索走同一套检索器，保证评估口径唯一。`--retrieval-only` 只跑检索不调 LLM。
+`--retriever` 选择消融配置（exp2 = 向量+BM25+RRF+rerank 基线；exp4 = 再加 HyDE，消融推荐配置）。**每题只检索一次**：结果既用于算检索指标（`top_ids`），也直接喂给 graph 拼 context——指标与生成严格同源，且省掉一次 embedding + rerank。`--retrieval-only` 只跑检索不调 LLM。
 
-**成本提示**：`run` 每题 1 次 graph 生成 + 约 2~3 次 judge 调用，61 题约 200+ 次 LLM 调用；跑之前确认 ModelScope / 百炼余额。
+**成本提示**：`run` 每题 1 次 graph 生成（含路由/改写 2 次 LLM）+ 约 2~3 次 judge 调用，61 题约 250+ 次 LLM 调用；跑之前确认 ModelScope / 百炼余额。
 
 ### 5. 辅助工具（零成本）
 
@@ -180,7 +200,6 @@ python -m test.eval_generation report --result test/result_gen_exp4.json \
 python -m test.eval_generation find "文本切块" --heading   # 扫 V2 库定位 gold id（支持标题路径搜索）
 python -m test.inspect_chunks --stats                      # 切块字数分布
 python -m test.inspect_chunks -n 5                         # 随机抽查切块原文
-python -m test.t02                                         # 看 ReAct 每步节点更新，验证路由
 ```
 
 ## 消融实验结果
@@ -198,7 +217,7 @@ python -m test.t02                                         # 看 ReAct 每步节
 
 **exp4 对 base 的总收益**：严格 Recall@10 +0.063、宽松 Hit@10 +0.069、自定义 Hit@10 +0.103、Precision@3 +0.069、单源 Hit@10 +0.045，无任何指标回退；embedding 开销每题 2 次（次低）。
 
-五条结论：
+六条结论：
 
 1. **BM25 单加为负增益**：RRF 融合把字面匹配块掺进前排，稀释语义命中；其价值在扩候选，代价由 rerank 偿还后转正（exp2 全面追平或超过 base，宽松 Hit@3 +0.172）。
 2. **MQE（mqe_n=3）有真实多源增益**：严格 Recall@10 +0.034、自定义 Hit@10 +0.069，但单源全线 −0.045、embedding 1→4 次/题。
@@ -214,7 +233,7 @@ python -m test.t02                                         # 看 ReAct 每步节
 - **先编号再过滤**：切块时先编 `id`，再剔除空壳标题块、清洗 epub 拆字空格——只改 `page_content` 不改 id，gold 全程有效、无需重标。
 - **gold 全库独立标注**：标准答案从全库定位真正回答问题的正文块，不从检索结果里挑，避免「自己检索自己判断」的虚高。
 - **检索分层**：向量 + BM25 双路召回保证别漏，RRF 按排名融合（量纲无关），rerank 精排保证准；rerank 挂了自动降级回融合排序。
-- **评估与实现解耦**：`build_graph(retriever=None)` 支持注入消融配置检索器，指标检索与生成检索走同一套配置，评估口径唯一；消融 runner 不碰线上 `retriever.py`。
+- **评估与实现解耦**：`build_graph(retriever=None)` 支持注入消融配置检索器；生成侧评测里每题只检索一次，结果同时用于算指标和拼 context，`top_ids` 与生成资料严格同源。
 - **查询路由**：固定 RAG 图先判 rag/chat，闲聊跳过检索直答；ReAct 图天然自带路由（模型自己决定调不调工具）。
 - **消融驱动决策**：模块开关全部参数化（`AblationConfig`），上线哪个模块由实验数据决定，不拍脑袋——MQE 因稀释交互与成本被实验否决。
 - **人机回路**：工具执行前 `interrupt()` 暂停，用户批准才真正检索，拒绝则回一条拒绝消息给模型。
@@ -222,6 +241,6 @@ python -m test.t02                                         # 看 ReAct 每步节
 
 # 后记（自用）
 - 切分后去掉多余字符
-- 分块后的path的标题是否可以用于搜索召回
+- 分块后的 path（heading_path）是否可用于检索召回
 - 设计权限控制
-- MQE / HyDE 消融已做（见 `test/README.md` 第八章）；下一步：生成侧 exp2 vs exp4 端到端对比，然后视结果决定是否把 HyDE 移植进线上 `retriever.py`
+- MQE / HyDE 消融已做（见 `test/README.md` 第八章）；下一步：跑生成侧 exp2 vs exp4 端到端对比（`--retriever exp2/exp4`），视结果决定是否把线上 `PRESETS[2]` 换成 `PRESETS[4]`

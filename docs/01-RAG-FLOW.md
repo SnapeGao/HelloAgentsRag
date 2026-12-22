@@ -69,14 +69,19 @@
 ### 2.4 `split_documents(docs) -> list[Document]`
 - **输入**：整篇 Document 列表（教程 + 可选书籍）
 - **输出**：切块后的 Document：
-  - `page_content`: 约 500 字，overlap 50
+  - `page_content`: 标题两级切分后的正文，节内按 600 字切、overlap 80
   - `metadata["id"]`: `f"{source}#{n}"`，如 `docs/第8章.md#12`
+  - `metadata["heading_path"]`: 标题路径，如 `第2章 ReAct > 2.1 原理`（**只进 metadata，不拼进正文**）
 - **内部顺序（关键，别改）**：
-  1. `RecursiveCharacterTextSplitter` 切块
-  2. **先编号**（写 `id`）→ 这是 55 题 gold 标注的地基
-  3. `is_stub_chunk()` 过滤 `【第X章】` 空壳块（实测剔除 230 块）
-  4. `normalize_cjk_spacing()` 只清洗 epub 书的汉字间空格
+  1. 按来源分流：`.py` 直接跳过（不入库）；教程 md 与 epub 都走 `split_by_heading()`
+  2. `split_by_heading()`：`MarkdownHeaderTextSplitter` 按 `#/##/###` 分节（标题进 metadata），
+     节内再按 `chunk_size=600 / chunk_overlap=80` 二次切块
+  3. **先编号**（写 `id`）→ 这是评估集 gold 标注的地基
+  4. `is_stub_chunk()` 过滤 `【第X章】` 空壳块
+  5. `normalize_cjk_spacing()` 只清洗 epub 书的汉字间空格
 - **LLM**：无
+- **为什么必须两级**：按标题切完的小节中位数约 1079 字、最大 9149 字，远超 600 字块；
+  标题的真正价值是给块打章节路径（出处可读、可按章节检索），不是"切得更准"
 
 ### 2.5 `build_embeddings() -> OpenAIEmbeddings`
 - **输出**：embedding 客户端（DashScope 兼容端点）
@@ -100,7 +105,7 @@
 2. `embeddings = OpenAIEmbeddings(...)` → 构造客户端，不请求
 3. `db = FAISS.load_local("faiss_index_v2", ...)` → 加载索引到内存
 4. `_all_docs` + jieba 分词 → `bm25 = BM25Okapi(_corpus)` 建关键词索引
-5. `_llm = ChatOpenAI(...)` → 构造客户端（仅 MQE/HyDE 开启时真正调用）
+5. `llm = ChatOpenAI(...)` → 构造客户端（仅 MQE/HyDE 开启时真正调用）
 6. `retriever = AblationRetriever(PRESETS[2])` → **线上默认出口，exp2 配置**
 
 ### 3.1 六个模块函数（全部独立可开关）
@@ -127,11 +132,13 @@ query
 
 ### 3.3 `AblationRetriever`（对外入口）
 
-- `invoke(query)` → 返回 `cfg.top_n` 条（exp2 为 **top-5**）
+- `invoke(query)` → 返回 `INVOKE_TOP_N`（=5）条，这是线上 graph 实际喂进 context 的条数
 - `invoke_ranked(query, top_n=10)` → 一次取满名次，评估本地切片省 rerank 钱
 - `vectorstore = db` 属性保留，供全库扫描工具使用
 - **降级**：rerank 失败打印 `[rerank 降级]` 并回退融合排序；MQE/HyDE 的 LLM 失败自动降级，不拖垮检索
-- 模块级 `retriever = AblationRetriever(PRESETS[2])`：graphs 与 tools 引用的就是这个实例；换 exp4 只改这一个词
+- 模块级 `retriever = AblationRetriever(PRESETS[2])`：graphs 与 tools 引用的就是这个实例；换 exp4 只改这一个序位
+- ⚠️ `AblationConfig.top_n`（默认 10）与 `INVOKE_TOP_N`（5）是两个值：前者只在 `retrieve(top_n=None)` 时生效，
+  线上与评测都不走那条路，别把它当成"线上条数"
 
 ---
 
@@ -203,7 +210,7 @@ START → route ─┬─ rag  → rewrite → retrieve ─┐
 | 3 | graphs/rag.py `retrieve` | `retriever.invoke` → `rerank` | qwen3-rerank | query+15 候选 → top-5 | ✅ |
 | 4 | graphs/rag.py `retrieve` | `vec_recall` | DashScope embedding | query → 向量 | ✅ |
 | 5 | graphs/rag.py `generate` | `llm.invoke([SystemMessage]+msgs)` | ChatOpenAI | 资料+历史 → 带出处答案 | ✅ |
-| 6 | retriever.py `mqe_queries`（exp3+） | `_llm.invoke` | ChatOpenAI | query → n 个改写 | ✅ 仅 exp3+ |
+| 6 | retriever.py `mqe_queries`（exp3+） | `llm.invoke` | ChatOpenAI | query → n 个改写 | ✅ 仅 exp3+ |
 | 7 | retriever.py `bm25_recall` / `rrf_fuse` | 纯 Python | 无 | 文本 → 文档 | ❌ |
 | 8 | ingest.py `split_documents` | 切块/过滤/清洗 | 无 | 全文 → 切分块 | ❌ |
 
@@ -263,13 +270,15 @@ agent 节点 [LLM] → 决定是否调 search_knowledge 工具
 
 | 环节 | 走哪条链路 | 计费 | 说明 |
 |---|---|---|---|
-| 指标检索 | 直接 `retriever.invoke_ranked`，不经过图 | 每次 rerank + embedding | 可传 `--retriever exp2/exp4` 切消融配置 |
-| 生成检索 | `build_graph(retriever=ret)` 注入后 `graph.invoke` → retrieve 节点 | 同上 | 与指标检索**同源**，保证口径一致 |
+| 检索（唯一一次） | `ret.invoke_ranked(q, top_n=max_k)` 取满名次 | 每次 rerank + embedding | 结果同时写进 `top_ids` 并交给 graph 拼 context |
+| 生成 | `build_graph(retriever=prefetched)` 注入后 `graph.invoke` | 路由 + 改写 + 生成 3 次 LLM | retrieve 节点直接拿已检索结果，**不再发请求** |
 | Correctness | 逐 fact 判 0/1（judge LLM），`fact_list` 非空才算 | judge 计费 | 空数组跳过 |
 | Faithfulness | judge 判答案是否忠于召回上下文，0/1 组平均 | judge 计费 | |
 | 拒答率 | **judge 优先**（`refusal_judge` 字段），缺失时退化关键词启发式 | judge 计费 | 幻觉率 = 1 − 拒答率 |
 
-⚠️ 注意：`graph.invoke` 前未设 route 初值，靠 route 节点现判。若评估题被判成 chat 会跳过检索 → context 为空 → faithfulness 判 0。旧版 `test/t01.py` 是 V1 时代脚本，仅作历史参考。
+⚠️ 两个已知口径风险：
+1. `graph.invoke` 前未设 route 初值，靠 route 节点现判。若评估题被判成 chat 会跳过检索 → context 为空 → faithfulness 判 0。脚本会打印 ⚠️ 提示这类题，人工核查。
+2. 检索结果已预取，rewrite 节点的改写不再影响检索——检索指标衡量的是检索配置本身，改写层要单独做实验。
 
 ---
 

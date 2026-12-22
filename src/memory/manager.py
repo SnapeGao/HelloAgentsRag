@@ -88,15 +88,22 @@ class MemoryManager:
         return total
 
 
-_manager: MemoryManager | None = None
+_managers: dict[str, MemoryManager] = {}
 
 
 def get_manager(user_id: str = "default_user") -> MemoryManager:
-    """获取全局单例。工具函数里必须用它，不要直接 MemoryManager()。"""
-    global _manager
-    if _manager is None:
-        _manager = MemoryManager(user_id=user_id)
-    return _manager
+    """按 user_id 取记忆管理器，同一 user_id 复用同一实例。
+
+    工具函数里必须用它，不要直接 MemoryManager()——后者每次都会新建
+    chromadb 客户端与 networkx 图，连接数与内存随调用线性增长。
+
+    坑：早期实现是「全局唯一单例 + 首个 user_id 生效」，第二个 user_id
+    传进来会被静默忽略，记忆串到别人名下。现在按 user_id 分别缓存，
+    多用户隔离才真正成立。
+    """
+    if user_id not in _managers:
+        _managers[user_id] = MemoryManager(user_id=user_id)
+    return _managers[user_id]
 
 
 if __name__ == "__main__":

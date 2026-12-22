@@ -245,6 +245,9 @@ def retrieval_metrics(items: list[dict], ks: list[int]) -> dict:
           宽松Hit@K    = topK 是否命中 all_relevant   —— 是否摸到相关簇（all_relevant 缺失时退化为 GT）
           自定义Hit@K  = |topK ∩ GT| >= ceil(|GT|/2)  —— 多源不要求「全部 GT 召回才算命中」
           Precision@K  = |topK ∩ GT| / K               —— 注意 K>1 时天花板 < 1，跨组比较需注明
+        多源组不输出 Hit@K：命中任一 GT 的口径已被宽松 Hit 覆盖，
+        早期版本无条件写 hit@k，多源分支从不累加该计数器，报表上恒为 0.000，
+        会被误读成"多源全错"。宁可少一列，不给假数。
       - no_answer：没有 GT，不参与检索指标（强行算会得到无意义的 0）。
     """
     out: dict = {}
@@ -258,6 +261,7 @@ def retrieval_metrics(items: list[dict], ks: list[int]) -> dict:
             out[qtype] = res
             continue
 
+        degraded = 0  # 宽松 Hit 退化为 GT 口径的题数
         for k in ks:
             hits = strict_recalls = loose_hits = custom_hits = precisions = 0.0
             cnt = 0
@@ -273,20 +277,26 @@ def retrieval_metrics(items: list[dict], ks: list[int]) -> dict:
                     # 多源：四套口径一次算完，避免重复检索。
                     strict_recalls += len(matched) / len(gt) if gt else 0.0
                     # 宽松：优先用 all_relevant；未标注时退化为 GT，并在报告里提示口径降级。
-                    pool = (
-                        set(x["all_relevant"]) if x["all_relevant"] is not None else gt
-                    )
+                    if x["all_relevant"] is None:
+                        if k == ks[0]:
+                            degraded += 1
+                        pool = gt
+                    else:
+                        pool = set(x["all_relevant"])
                     loose_hits += int(bool(pool & set(top)))
                     # 自定义 Hit：召回半数以上必要 chunk（向上取整），避免「全部召回」过度苛刻。
                     need = math.ceil(len(gt) / 2) if gt else 1
                     custom_hits += int(len(matched) >= need)
                     precisions += len(matched) / k
-            res[f"hit@{k}"] = hits / cnt
-            if qtype == "multi_source":
+            if qtype == "single_source":
+                res[f"hit@{k}"] = hits / cnt
+            else:
                 res[f"strict_recall@{k}"] = strict_recalls / cnt
                 res[f"loose_hit@{k}"] = loose_hits / cnt
                 res[f"custom_hit@{k}"] = custom_hits / cnt
                 res[f"precision@{k}"] = precisions / cnt
+        if qtype == "multi_source":
+            res["loose_hit_degraded"] = degraded
         out[qtype] = res
     return out
 
@@ -436,35 +446,32 @@ def print_report(stats: dict, ks: list[int], k: int, title: str) -> None:
         if t == "no_answer":
             print("     无 GT，不计算检索指标")
             continue
-        line = "     " + "  ".join(f"Hit@{k2}={fmt(v.get(f'hit@{k2}'))}" for k2 in ks)
-        print(line)
-        if t == "multi_source":
-            print(
-                "     "
-                + "  ".join(
-                    f"严格Recall@{k2}={fmt(v.get(f'strict_recall@{k2}'))}" for k2 in ks
-                )
+        if t == "single_source":
+            print("     " + "  ".join(f"Hit@{k2}={fmt(v.get(f'hit@{k2}'))}" for k2 in ks))
+            continue
+        # 多源组：不打 Hit@K（口径无意义，见 retrieval_metrics 说明）
+        print(
+            "     "
+            + "  ".join(
+                f"严格Recall@{k2}={fmt(v.get(f'strict_recall@{k2}'))}" for k2 in ks
             )
+        )
+        print(
+            "     " + "  ".join(f"宽松Hit@{k2}={fmt(v.get(f'loose_hit@{k2}'))}" for k2 in ks)
+        )
+        print(
+            "     "
+            + "  ".join(f"自定义Hit@{k2}={fmt(v.get(f'custom_hit@{k2}'))}" for k2 in ks)
+        )
+        print(
+            "     "
+            + "  ".join(f"Precision@{k2}={fmt(v.get(f'precision@{k2}'))}" for k2 in ks)
+        )
+        if v.get("loose_hit_degraded"):
             print(
-                "     "
-                + "  ".join(
-                    f"宽松Hit@{k2}={fmt(v.get(f'loose_hit@{k2}'))}" for k2 in ks
-                )
+                f"     注：{v['loose_hit_degraded']} 题缺 all_relevant 标注，"
+                "宽松Hit 已退化为 GT 口径"
             )
-            print(
-                "     "
-                + "  ".join(
-                    f"自定义Hit@{k2}={fmt(v.get(f'custom_hit@{k2}'))}" for k2 in ks
-                )
-            )
-            print(
-                "     "
-                + "  ".join(
-                    f"Precision@{k2}={fmt(v.get(f'precision@{k2}'))}" for k2 in ks
-                )
-            )
-            if any(x is None for x in v.values() if isinstance(x, float)):
-                print("     注：宽松Hit 若缺 all_relevant 标注则退化为 GT 口径")
 
     # 生成侧
     print("\n【生成侧】")
@@ -522,11 +529,13 @@ def print_compare(base: dict, exp: dict, ks: list[int], k: int) -> None:
 
     for t in TYPES:
         label = TYPE_CN[t]
-        keys = (
-            [f"hit@{k2}" for k2 in ks] if t != "no_answer" else ["hallucination_rate"]
-        )
-        if t == "multi_source":
-            keys += [f"strict_recall@{k}", f"custom_hit@{k}", f"precision@{k}"]
+        if t == "single_source":
+            keys = [f"hit@{k2}" for k2 in ks]
+        elif t == "multi_source":
+            # 多源组不比较 hit@k（多源分支无此口径），只比四套多源指标
+            keys = [f"strict_recall@{k}", f"custom_hit@{k}", f"precision@{k}"]
+        else:
+            keys = ["hallucination_rate"]
         for key in keys:
             delta_row(label, t, key)
         if t in ("single_source", "multi_source"):
@@ -634,6 +643,45 @@ def cmd_find(args) -> None:
 # ---------------------------------------------------------------------------
 # run 子命令：检索 + 生成 + judge，导出结果
 # ---------------------------------------------------------------------------
+class _PrefetchedRetriever:
+    """把 cmd_run 预先检索好的结果喂给 graph，避免 graph 内部再检索一次。
+
+    为什么需要它：
+        cmd_run 要用 retriever 算检索指标（top_ids），graph 的 retrieve 节点又要
+        检索一次拼 context。两者原本是两次独立检索：query 不同（原 query vs
+        rewrite 改写后的 query）、候选不同、rerank 各调一次——指标与生成不同源，
+        还白花一次 embedding + rerank。
+        改成只检索一次：cmd_run 取满 top-N 后 prime() 给本类，graph 的 retrieve
+        节点调 invoke() 直接拿同一批文档，top_ids 与 context 严格同源。
+
+    注意：这样评测里 rewrite 节点不再影响检索结果（它仍会跑，只是不再触发检索）。
+    检索指标衡量的是「检索配置本身」，改写属于查询改写层，要评估它得单独做实验。
+    """
+
+    def __init__(self, inner, invoke_top_n: int):
+        self._inner = inner
+        self._invoke_top_n = invoke_top_n
+        self._docs: list = []
+
+    def prime(self, docs: list) -> None:
+        """每题检索完成后调用一次，把这题的 ranked 结果交给 graph。"""
+        self._docs = docs
+
+    def invoke(self, query: str) -> list:
+        """graph 的 retrieve 节点走这里：直接返回已检索结果，不发新请求。
+
+        只给前 invoke_top_n 条——线上 AblationRetriever.invoke() 就是这个条数，
+        评测必须与线上同口径，否则 context 变长、生成侧指标不可比。
+        query 参数被忽略（结果已由 prime() 固定）；保留形参是为了与
+        AblationRetriever.invoke 的签名一致，build_graph 不用改。
+        """
+        return self._docs[: self._invoke_top_n]
+
+    def invoke_ranked(self, query: str, top_n: int = 10) -> list:
+        """透传给真实检索器，供需要独立取数的地方使用。"""
+        return self._inner.invoke_ranked(query, top_n=top_n)
+
+
 def cmd_run(args) -> None:
     # 依赖只在 run 阶段加载：report 可以在缺 langchain/faiss 的环境里跑。
     sys.path.insert(0, str(PROJECT_ROOT))
@@ -641,7 +689,7 @@ def cmd_run(args) -> None:
 
     os.chdir(PROJECT_ROOT)
     from src.graphs.rag import build_graph
-    from src.rag.retriever import AblationRetriever, PRESETS
+    from src.rag.retriever import AblationRetriever, INVOKE_TOP_N, PRESETS
     from src.core.llm import build_chat_model
     from langchain_core.runnables import RunnableConfig
 
@@ -653,17 +701,22 @@ def cmd_run(args) -> None:
 
     print("评测集分组:", dict(Counter(x["type"] for x in evalset)))
     ret = AblationRetriever(PRESETS[4] if args.retriever == "exp4" else PRESETS[2])
+    prefetched = _PrefetchedRetriever(ret, INVOKE_TOP_N)
 
     llm = None if args.retrieval_only else build_chat_model()
-    max_k = max(args.ks + [args.k])
+    # 取满 max(ks ∪ {k} ∪ {线上条数})：既要够报表按 k 切片，
+    # 也要够线上口径的条数（graph 用同一批文档拼 context）。
+    max_k = max(args.ks + [args.k, INVOKE_TOP_N])
     results = []
     # 图只建一次；retrieval-only 模式不生成，连建都省掉。
-    graph = None if args.retrieval_only else build_graph(retriever=ret)
+    graph = None if args.retrieval_only else build_graph(retriever=prefetched)
 
     for i, x in enumerate(evalset):
         q = x["query"]
-        # 一次取 top-N，report 时按 k 切片；避免每个 k 都重跑 rerank（计费翻数倍）。
+        # 全流程唯一一次检索：一次取 top-N，report 时按 k 切片；
+        # 同一批文档再交给 graph 拼 context，避免重复调 rerank（计费翻倍）。
         ranked = ret.invoke_ranked(q, top_n=max_k)
+        prefetched.prime(ranked)
         rec = dict(x)
         rec["group"] = args.group
         rec["top_ids"] = [d.metadata["id"] for d in ranked]
@@ -682,6 +735,10 @@ def cmd_run(args) -> None:
                 "configurable": {"thread_id": f"eval-{args.group}-{i}"}
             }
             state = graph.invoke({"messages": [("user", q)]}, config=cfg)
+            if state.get("route") == "chat":
+                # route 判成闲聊 → 跳过检索 → context 为空 → 忠实度必然判 0。
+                # 这类题的生成侧指标不可信，打印出来人工核查，不静默混进平均分。
+                print(f"    ⚠️ 第 {i+1} 题被 route 判为 chat，未检索，生成指标不可信")
             answer = state["messages"][-1].content
             context = as_str(state.get("context", ""))
             rec["answer"] = answer

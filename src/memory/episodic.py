@@ -135,10 +135,12 @@ class EpisodicMemory(BaseMemory):
             return 0
         user_id = kwargs.get("user_id")
         res = self.collection.get(where={"user_id": user_id} if user_id else None)
+        # chroma 查不到任何行时 metadatas 可能是 None，必须兜住再 zip。
+        metadatas = res.get("metadatas") or []
         to_delete = [
             mid
-            for mid, meta in zip(res["ids"], res["metadatas"])
-            if float(meta["importance"] < threshold)
+            for mid, meta in zip(res.get("ids") or [], metadatas)
+            if float(meta["importance"]) < threshold
         ]
         if to_delete:
             self.collection.delete(ids=to_delete)
